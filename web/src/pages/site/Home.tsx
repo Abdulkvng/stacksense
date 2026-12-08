@@ -60,7 +60,7 @@ export function Home() {
             <h1 className="display">Every LLM call costs something. See all of it.</h1>
             <p className="lede">Open-source cost monitoring for {PROVIDERS.length} providers. It runs on your own database and tells you what to cut.</p>
             <div className="hero-actions">
-              <Link to="/docs" className="btn btn-primary btn-xl">Start for free</Link>
+              <Link to="/login" className="btn btn-primary btn-xl">Start for free</Link>
               <InstallCommand />
             </div>
             <p className="story-cue">Scroll to follow the calls</p>

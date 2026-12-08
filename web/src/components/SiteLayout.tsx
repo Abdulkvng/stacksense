@@ -16,7 +16,7 @@ export function SiteLayout() {
             <a href={GITHUB} target="_blank" rel="noreferrer">GitHub</a>
           </nav>
           <Link to="/login" className="btn btn-ghost">Sign in</Link>
-          <Link to="/docs" className="btn btn-primary">Get started</Link>
+          <Link to="/login" className="btn btn-primary">Get started</Link>
         </div>
       </header>
       <Outlet />

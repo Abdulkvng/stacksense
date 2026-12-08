@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { CodeBlock } from "../../components/CodeBlock";
 import { PROVIDERS } from "../../lib/providers";
 
@@ -11,6 +13,11 @@ const SECTIONS = [
 // inApp renders the same docs inside the dashboard, so the sidebar stays on screen.
 export function Docs({ inApp = false }: { inApp?: boolean }) {
   const Root = inApp ? "div" : "main";
+  // Links like /docs#hosted arrive before the section exists, so scroll once it renders.
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash]);
   return (
     <Root className={inApp ? "docs docs-in-app" : "container docs"}>
       <nav className="docs-nav">

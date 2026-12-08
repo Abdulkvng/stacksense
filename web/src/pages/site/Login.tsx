@@ -48,7 +48,7 @@ export function Login() {
           </div>
         )}
         <p className="faint" style={{ fontSize: 13, marginTop: 12 }}>
-          New here? <Link to="/docs" style={{ color: "var(--fg)", textDecoration: "underline", textUnderlineOffset: 3 }}>Install the SDK</Link> first.
+          New here? Signing in creates your account. Then follow the <Link to="/docs#hosted" style={{ color: "var(--fg)", textDecoration: "underline", textUnderlineOffset: 3 }}>two-step setup</Link>.
         </p>
       </div>
       <DitherMountain kind="dawn" seed={5} glow={0.6} cols={1100} rows={300} />
