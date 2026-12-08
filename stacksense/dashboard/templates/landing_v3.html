@@ -72,9 +72,17 @@ nav{position:fixed;top:0;left:0;right:0;z-index:100;height:60px;background:rgba(
 .panel-code{padding:16px 20px;border-top:1px solid var(--border);font-family:var(--mono);font-size:.72rem;line-height:1.8;color:var(--ink-3);background:#f6f6f4}
 .code-comment{color:var(--ink-4)}.code-fn{color:var(--accent)}.code-str{color:var(--oss)}
 
-.proof-bar{padding:18px 0;border-bottom:1px solid var(--border);background:var(--off)}
-.proof-inner{display:flex;align-items:center;gap:40px;flex-wrap:wrap}
-.proof-item{display:flex;align-items:center;gap:9px;font-size:.8rem;color:var(--ink-3)}
+.proof-bar{padding:14px 0;border-bottom:1px solid var(--border);background:var(--off);overflow:hidden}
+.proof-marquee{position:relative;display:flex;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent)}
+.proof-marquee::before,.proof-marquee::after{content:"";position:absolute;top:0;bottom:0;width:72px;z-index:2;pointer-events:none}
+.proof-marquee::before{left:0;background:linear-gradient(90deg,var(--off),transparent)}
+.proof-marquee::after{right:0;background:linear-gradient(270deg,var(--off),transparent)}
+.proof-track{display:flex;align-items:center;gap:12px;min-width:max-content;padding-right:12px;animation:proof-scroll 32s linear infinite}
+.proof-marquee:hover .proof-track{animation-play-state:paused}
+.proof-item{display:inline-flex;align-items:center;gap:9px;white-space:nowrap;font-size:.8rem;color:var(--ink-3);background:var(--white);border:1px solid var(--border);border-radius:999px;padding:7px 13px;box-shadow:0 1px 0 rgba(13,13,12,.03)}
+.proof-icon{font-size:.9rem;line-height:1}
+@keyframes proof-scroll{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+@media(prefers-reduced-motion:reduce){.proof-marquee{overflow-x:auto;mask-image:none;-webkit-mask-image:none}.proof-marquee::before,.proof-marquee::after{display:none}.proof-track{animation:none}.proof-track[aria-hidden="true"]{display:none}}
 
 .section{padding:96px 0;border-bottom:1px solid var(--border)}
 .section-label{font-size:.72rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-4);margin-bottom:12px}
@@ -182,7 +190,8 @@ footer{padding:40px 0;border-top:1px solid var(--border)}
   .int-grid{grid-template-columns:repeat(3,1fr)}.ef-grid{grid-template-columns:repeat(2,1fr)}
   .callout{grid-template-columns:1fr;gap:24px;padding:28px 24px}
   .final{grid-template-columns:1fr}.fc{padding:36px 28px}.section{padding:64px 0}
-  .proof-inner{gap:20px}
+  .proof-marquee::before,.proof-marquee::after{width:32px}
+  .proof-track{animation-duration:24s}
 }
 </style>
 </head>
@@ -268,13 +277,23 @@ footer{padding:40px 0;border-top:1px solid var(--border)}
 
 <div class="proof-bar">
   <div class="container">
-    <div class="proof-inner">
-      <div class="proof-item">🟢 Open source · Fully licensed · No vendor lock-in</div>
-      <div class="proof-item">⚡ &lt;50ms instrumentation overhead · Zero performance impact</div>
-      <div class="proof-item">🔌 5+ providers supported · OpenAI, Anthropic, ElevenLabs, Pinecone</div>
-      <div class="proof-item">🐋 Docker Compose included · Deploy in minutes</div>
-      <div class="proof-item">🔐 Self-hosted, your data · Full control</div>
-      <div class="proof-item">📊 Real-time metrics · Live dashboard updates</div>
+    <div class="proof-marquee">
+      <div class="proof-track">
+        <div class="proof-item"><span class="proof-icon">🟢</span>Open source · Fully licensed · No vendor lock-in</div>
+        <div class="proof-item"><span class="proof-icon">⚡</span>&lt;50ms instrumentation overhead · Zero performance impact</div>
+        <div class="proof-item"><span class="proof-icon">🔌</span>5+ providers supported · OpenAI, Anthropic, ElevenLabs, Pinecone</div>
+        <div class="proof-item"><span class="proof-icon">🐋</span>Docker Compose included · Deploy in minutes</div>
+        <div class="proof-item"><span class="proof-icon">🔐</span>Self-hosted, your data · Full control</div>
+        <div class="proof-item"><span class="proof-icon">📊</span>Real-time metrics · Live dashboard updates</div>
+      </div>
+      <div class="proof-track" aria-hidden="true">
+        <div class="proof-item"><span class="proof-icon">🟢</span>Open source · Fully licensed · No vendor lock-in</div>
+        <div class="proof-item"><span class="proof-icon">⚡</span>&lt;50ms instrumentation overhead · Zero performance impact</div>
+        <div class="proof-item"><span class="proof-icon">🔌</span>5+ providers supported · OpenAI, Anthropic, ElevenLabs, Pinecone</div>
+        <div class="proof-item"><span class="proof-icon">🐋</span>Docker Compose included · Deploy in minutes</div>
+        <div class="proof-item"><span class="proof-icon">🔐</span>Self-hosted, your data · Full control</div>
+        <div class="proof-item"><span class="proof-icon">📊</span>Real-time metrics · Live dashboard updates</div>
+      </div>
     </div>
   </div>
 </div>
@@ -421,11 +440,11 @@ client = <span style="color:var(--accent)">ss.monitor</span>(client)
 make dashboard
 
 <span style="color:var(--ink-4)"># Open browser</span>
-<span style="color:var(--oss)">http://localhost:5000</span>
+<span style="color:var(--oss)">http://localhost:5001</span>
 
 <span style="color:var(--ink-4)"># See all metrics live!</span></pre>
         </div>
-        <div style="font-size:.82rem;color:var(--ink-3);line-height:1.6">Dashboard auto-starts on port 5000. Real-time metrics, zero configuration required.</div>
+        <div style="font-size:.82rem;color:var(--ink-3);line-height:1.6">Dashboard auto-starts on port 5001. Real-time metrics, zero configuration required.</div>
       </div>
     </div>
     <div style="margin-top:44px;padding:32px 36px;border:1px solid var(--border);border-radius:12px;background:var(--off)" class="r r3">
@@ -443,7 +462,7 @@ response = client.chat.completions.<span style="color:var(--accent)">create</spa
 )
 
 <span style="color:var(--ink-4)"># ✅ Cost, latency, tokens → tracked automatically</span>
-<span style="color:var(--ink-4)"># ✅ Visible in dashboard at http://localhost:5000</span>
+<span style="color:var(--ink-4)"># ✅ Visible in dashboard at http://localhost:5001</span>
 <span style="color:var(--ink-4)"># ✅ No configuration needed</span></pre>
     </div>
   </div>

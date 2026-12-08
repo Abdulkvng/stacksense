@@ -22,6 +22,9 @@ share/python-wheels/
 *.egg
 MANIFEST
 
+# React build copied into the package by scripts/build_dist.sh
+stacksense/dashboard/webapp/
+
 # Virtual Environments
 .venv/
 venv/
@@ -123,3 +126,5 @@ TELEMETRY_GUIDE.md
 TESTING_GUIDE.md
 test_report.json
 test_results.json
+.vercel
+.env*

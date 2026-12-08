@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=77.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -28,8 +28,6 @@ classifiers = [
 
 dependencies = [
     "requests>=2.31.0",
-    "python-dotenv>=1.0.0",
-    "pydantic>=2.0.0",
     "rich>=13.0.0",
     "sqlalchemy>=2.0.0",
 ]
@@ -48,8 +46,6 @@ dev = [
 dashboard = [
     "click>=8.0.0",
     "flask>=3.0.0",
-    "plotly>=5.0.0",
-    "pandas>=2.0.0",
     "cryptography>=42.0.0",
 ]
 
@@ -61,6 +57,20 @@ postgresql = [
 ]
 # Note: Both 'postgres' and 'postgresql' install the same PostgreSQL driver
 # Use: pip install stacksense[postgresql] or pip install stacksense[postgres]
+
+# Installed by Vercel for the hosted dashboard (app.py). Dependency groups are
+# not part of the published package metadata, so pip users are unaffected.
+[dependency-groups]
+hosted = [
+    "click>=8.0.0",
+    "flask>=3.0.0",
+    "cryptography>=42.0.0",
+    "psycopg2-binary>=2.9.0",
+    "sentry-sdk[flask]>=2.0.0",
+]
+
+[tool.uv]
+default-groups = ["hosted"]
 
 [project.scripts]
 stacksense = "stacksense.cli:main"
@@ -81,6 +91,8 @@ include-package-data = false
 stacksense = [
     "dashboard/static/**/*",
     "dashboard/templates/**/*",
+    "dashboard/webapp/**/*",
+    "pricing/catalog.json",
     "py.typed",
 ]
 

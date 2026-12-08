@@ -5,6 +5,7 @@ Flask server for StackSense dashboard.
 import os
 import secrets
 import json
+from shlex import quote as shell_quote
 import time
 from datetime import datetime, timedelta
 from functools import wraps
@@ -12,27 +13,76 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 import requests
-from flask import Flask, jsonify, redirect, render_template, request, session, url_for, Response
-from sqlalchemy import Integer, desc, func
+from flask import (
+    Flask,
+    Response,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    session,
+    stream_with_context,
+    url_for,
+)
+from sqlalchemy import Integer, case, desc, false, func
 
+from stacksense.analytics.anomaly import detect_anomalies
 from stacksense.database import get_db_manager
 from stacksense.database.models import Event, User, UserAPIKey
 from stacksense.dashboard.security import EncryptionError, encrypt_secret, mask_secret
+from stacksense.dashboard.ingest import register_ingest_routes
+from stacksense.dashboard.product_api import register_product_routes
+from stacksense.dashboard.web import attach_web_frontend
 from stacksense.monitoring.live import monitor
 from stacksense.plugins import enterprise_available, load_enterprise_models
 
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
+LOCAL_AUTH_SUB = "local-dashboard-user"
+LOCAL_AUTH_EMAIL = "local@stacksense.dev"
+LOCAL_AUTH_NAME = "Local Dashboard User"
 
 
-def create_app(db_manager=None, debug=False):
+def _env_bool(name: str, default: bool = False) -> bool:
+    """Read a permissive boolean environment variable."""
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _google_oauth_env_ready() -> bool:
+    """Return whether Google OAuth has enough environment config to start."""
+    return bool(
+        os.getenv("STACKSENSE_GOOGLE_CLIENT_ID") and os.getenv("STACKSENSE_GOOGLE_CLIENT_SECRET")
+    )
+
+
+def _is_loopback_host(host: str) -> bool:
+    """Return whether the dashboard is bound only to a local interface."""
+    return (host or "").strip().lower() in {"127.0.0.1", "localhost", "::1"}
+
+
+def _resolve_local_auth(host: str, local_auth=None) -> bool:
+    """Enable local sign-in by default only for loopback runs without OAuth."""
+    if local_auth is not None:
+        return bool(local_auth)
+    if "STACKSENSE_LOCAL_AUTH" in os.environ:
+        return _env_bool("STACKSENSE_LOCAL_AUTH")
+    return _is_loopback_host(host) and not _google_oauth_env_ready()
+
+
+def create_app(db_manager=None, debug=False, local_auth=None, hosted=None):
     """
     Create Flask application for StackSense dashboard.
 
     Args:
         db_manager: DatabaseManager instance
         debug: Enable debug mode
+        local_auth: Enable /local/login (defaults to STACKSENSE_LOCAL_AUTH)
+        hosted: Multi-user mode where each user only sees events sent with their
+            own ingest keys (defaults to STACKSENSE_HOSTED)
 
     Returns:
         Flask application
@@ -53,22 +103,43 @@ def create_app(db_manager=None, debug=False):
     if not db_manager:
         db_manager = get_db_manager()
 
-    # Development mode: auto-create test user
-    DEV_MODE = os.getenv("STACKSENSE_DEV_MODE", "false").lower() == "true"
-    if DEV_MODE:
+    # Development/local auth creates explicit local users instead of disabling auth checks.
+    DEV_MODE = _env_bool("STACKSENSE_DEV_MODE")
+    LOCAL_AUTH = _env_bool("STACKSENSE_LOCAL_AUTH") if local_auth is None else bool(local_auth)
+    HOSTED = _env_bool("STACKSENSE_HOSTED") if hosted is None else bool(hosted)
+
+    def _ensure_dashboard_user(google_sub, email, name, avatar_url=None):
         with db_manager.get_session() as session_db:
-            test_user = session_db.query(User).filter(User.email == "test@stacksense.dev").first()
-            if not test_user:
-                test_user = User(
-                    google_sub="dev-test-user",
-                    email="test@stacksense.dev",
-                    name="Test User",
-                    avatar_url=None,
+            user = session_db.query(User).filter(User.google_sub == google_sub).one_or_none()
+            created = user is None
+
+            if user is None:
+                user = User(
+                    google_sub=google_sub,
+                    email=email,
+                    name=name,
+                    avatar_url=avatar_url,
                     last_login_at=datetime.utcnow(),
                 )
-                session_db.add(test_user)
-                session_db.flush()
-                print(f"✅ Created test user: test@stacksense.dev (ID: {test_user.id})")
+                session_db.add(user)
+            else:
+                user.email = email
+                user.name = name
+                user.avatar_url = avatar_url
+                user.is_active = True
+                user.last_login_at = datetime.utcnow()
+
+            session_db.flush()
+            return user.id, created
+
+    if DEV_MODE:
+        test_user_id, created = _ensure_dashboard_user(
+            "dev-test-user",
+            "test@stacksense.dev",
+            "Test User",
+        )
+        if created:
+            print(f"Created test user: test@stacksense.dev (ID: {test_user_id})")
 
     def _google_oauth_config():
         return {
@@ -79,8 +150,7 @@ def create_app(db_manager=None, debug=False):
         }
 
     def _google_oauth_ready() -> bool:
-        config = _google_oauth_config()
-        return bool(config["client_id"] and config["client_secret"])
+        return _google_oauth_env_ready()
 
     def _current_user(session_db):
         user_id = session.get("user_id")
@@ -94,6 +164,206 @@ def create_app(db_manager=None, debug=False):
             app.logger.error(f"Error fetching current user: {e}")
             return None
 
+    def _dashboard_scope():
+        project_id = (
+            request.args.get("project_id") or os.getenv("STACKSENSE_PROJECT_ID") or ""
+        ).strip()
+        environment = (
+            request.args.get("environment")
+            or os.getenv("STACKSENSE_ENVIRONMENT")
+            or os.getenv("STACKSENSE_ENV")
+            or ("production" if project_id else "")
+        )
+        environment = environment.strip() if environment else ""
+        return project_id or None, environment or None
+
+    def _apply_owner_scope(query):
+        # Self-hosted dashboards show every event in the database. Hosted ones only
+        # show the signed-in user's, and nothing at all without a signed-in user.
+        if not HOSTED:
+            return query
+        user_id = session.get("user_id")
+        if not user_id:
+            return query.filter(false())
+        return query.filter(Event.owner_id == user_id)
+
+    def _apply_scope_values(query, project_id, environment):
+        query = _apply_owner_scope(query)
+        if project_id:
+            query = query.filter(Event.project_id == project_id)
+        if environment:
+            query = query.filter(Event.environment == environment)
+        return query
+
+    def _apply_event_scope(query):
+        project_id, environment = _dashboard_scope()
+        return _apply_scope_values(query, project_id, environment)
+
+    def _database_label():
+        if HOSTED:
+            return "hosted"
+        database_url = getattr(db_manager, "database_url", "") or ""
+        if database_url.startswith("sqlite:///"):
+            return database_url.replace("sqlite:///", "", 1)
+        if "@" in database_url:
+            return database_url.split("@", 1)[1]
+        return database_url or "default"
+
+    def _database_cli_arg():
+        database_url = getattr(db_manager, "database_url", "") or ""
+        if database_url.startswith("sqlite:///"):
+            return f"--db-path {shell_quote(database_url.replace('sqlite:///', '', 1))}"
+        if database_url:
+            return "--db-url <database-url>"
+        return ""
+
+    def _cli_commands(project_id, environment):
+        scoped_project = project_id or "<project-id>"
+        scoped_environment = environment or "production"
+        db_arg = _database_cli_arg()
+        db_suffix = f" {db_arg}" if db_arg else ""
+        return [
+            f"export STACKSENSE_PROJECT_ID={shell_quote(scoped_project)}",
+            f"export STACKSENSE_ENVIRONMENT={shell_quote(scoped_environment)}",
+            f"stacksense dashboard{db_suffix}",
+            (
+                "stacksense status --timeframe 24h "
+                f"--project-id {shell_quote(scoped_project)} "
+                f"--environment {shell_quote(scoped_environment)}{db_suffix}"
+            ),
+            (
+                "stacksense anomalies --timeframe 24h "
+                f"--project-id {shell_quote(scoped_project)} "
+                f"--environment {shell_quote(scoped_environment)}{db_suffix}"
+            ),
+        ]
+
+    def _window_stats(session_db, start, end, project_id, environment):
+        stats = _apply_scope_values(
+            session_db.query(
+                func.count(Event.id).label("total_calls"),
+                func.sum(Event.total_tokens).label("total_tokens"),
+                func.sum(Event.cost).label("total_cost"),
+                func.avg(Event.latency).label("avg_latency"),
+                func.sum(func.cast(~Event.success, Integer)).label("error_count"),
+                func.sum(case((Event.success.is_(False), Event.cost), else_=0.0)).label("failed_cost"),
+            ).filter(Event.timestamp >= start, Event.timestamp < end),
+            project_id,
+            environment,
+        ).first()
+        total_calls = stats.total_calls or 0
+        total_cost = float(stats.total_cost or 0.0)
+        error_count = stats.error_count or 0
+        return {
+            "total_calls": total_calls,
+            "total_tokens": stats.total_tokens or 0,
+            "total_cost": round(total_cost, 4),
+            "avg_cost_per_call": round(total_cost / total_calls, 4) if total_calls > 0 else 0,
+            "avg_latency": round(float(stats.avg_latency or 0.0), 2),
+            "error_rate": round(error_count / total_calls * 100, 2) if total_calls > 0 else 0.0,
+            "error_count": error_count,
+            # Money spent on calls that failed and produced nothing usable.
+            "failed_cost": round(float(stats.failed_cost or 0.0), 4),
+        }
+
+    def _build_summary_payload(session_db, timeframe, project_id, environment):
+        delta = _parse_timeframe(timeframe)
+        now = datetime.utcnow()
+        all_time_count = (
+            _apply_scope_values(session_db.query(func.count(Event.id)), project_id, environment)
+            .scalar()
+            or 0
+        )
+
+        return {
+            **_window_stats(session_db, now - delta, now, project_id, environment),
+            # The window of the same length just before, so the UI can show change.
+            "previous": _window_stats(session_db, now - 2 * delta, now - delta, project_id, environment),
+            "matching_events": int(all_time_count),
+            "project_id": project_id,
+            "environment": environment,
+            "timeframe": timeframe,
+            "database": _database_label(),
+        }
+
+    def _build_anomaly_payload(session_db, timeframe, project_id, environment, limit=8):
+        now = datetime.utcnow()
+        cutoff = now - (_parse_timeframe(timeframe) * 2)
+        # Only the columns detect_anomalies reads, not whole Event rows.
+        events = (
+            _apply_scope_values(
+                session_db.query(
+                    Event.id,
+                    Event.timestamp,
+                    Event.provider,
+                    Event.model,
+                    Event.total_tokens,
+                    Event.cost,
+                    Event.latency,
+                    Event.success,
+                ).filter(Event.timestamp >= cutoff),
+                project_id,
+                environment,
+            )
+            .order_by(Event.timestamp)
+            .all()
+        )
+        return detect_anomalies(events, timeframe=timeframe, limit=limit, now=now)
+
+    def _build_live_stats_payload(session_db, timeframe, project_id, environment):
+        now = datetime.utcnow()
+        one_minute_ago = now - timedelta(minutes=1)
+        five_minutes_ago = now - timedelta(minutes=5)
+
+        last_minute = _apply_scope_values(
+            session_db.query(
+                func.count(Event.id),
+                func.sum(Event.cost),
+                func.sum(Event.total_tokens),
+            ).filter(Event.timestamp >= one_minute_ago),
+            project_id,
+            environment,
+        ).one()
+        five_minute_errors = (
+            _apply_scope_values(
+                session_db.query(func.count(Event.id)).filter(
+                    Event.timestamp >= five_minutes_ago,
+                    Event.success.is_(False),
+                ),
+                project_id,
+                environment,
+            )
+            .scalar()
+            or 0
+        )
+        last_event = (
+            _apply_scope_values(session_db.query(Event), project_id, environment)
+            .order_by(desc(Event.timestamp))
+            .first()
+        )
+        monitor_metrics = monitor.get_metrics_dict()
+
+        return {
+            "timestamp": now.isoformat(),
+            "summary": _build_summary_payload(session_db, timeframe, project_id, environment),
+            "live": {
+                "calls_last_minute": int(last_minute[0] or 0),
+                "cost_last_minute": round(float(last_minute[1] or 0.0), 6),
+                "tokens_last_minute": int(last_minute[2] or 0),
+                "errors_last_five_minutes": int(five_minute_errors),
+                "last_event": last_event.to_dict() if last_event else None,
+            },
+            "monitor": {
+                "prometheus_available": monitor_metrics.get("prometheus_available", False),
+                "alerts_count": monitor_metrics.get("alerts_count", 0),
+                "health_checks": monitor_metrics.get("health_checks", {}),
+                "request_counts": monitor_metrics.get("request_counts", {}),
+            },
+            "anomaly_detection": _build_anomaly_payload(
+                session_db, timeframe, project_id, environment
+            ),
+        }
+
     def login_required(view_func):
         @wraps(view_func)
         def wrapped(*args, **kwargs):
@@ -105,6 +375,8 @@ def create_app(db_manager=None, debug=False):
             if not user_id:
                 if request.path.startswith("/api/"):
                     return jsonify({"error": "Authentication required"}), 401
+                if LOCAL_AUTH:
+                    return redirect(url_for("local_login"))
                 return redirect(url_for("login"))
 
             with db_manager.get_session() as session_db:
@@ -113,6 +385,8 @@ def create_app(db_manager=None, debug=False):
                     session.clear()
                     if request.path.startswith("/api/"):
                         return jsonify({"error": "Session expired"}), 401
+                    if LOCAL_AUTH:
+                        return redirect(url_for("local_login"))
                     return redirect(url_for("login"))
 
             return view_func(*args, **kwargs)
@@ -124,10 +398,22 @@ def create_app(db_manager=None, debug=False):
         return render_template("landing_v3.html")
 
     @app.route("/dashboard")
+    @app.route("/dashboard/<view>")
     @login_required
-    def dashboard():
+    def dashboard(view="overview"):
         """Render advanced dashboard."""
-        return render_template("dashboard_v2.html")
+        allowed_views = {
+            "overview",
+            "insights",
+            "requests",
+            "routing",
+            "optimizer",
+            "security",
+            "integrations",
+            "settings",
+        }
+        initial_view = view if view in allowed_views else "overview"
+        return render_template("dashboard_v2.html", initial_view=initial_view)
 
     @app.route("/login")
     def login():
@@ -140,6 +426,7 @@ def create_app(db_manager=None, debug=False):
             google_ready=_google_oauth_ready(),
             error_message=request.args.get("error"),
             dev_mode=DEV_MODE,
+            local_auth=LOCAL_AUTH and not DEV_MODE,
         )
 
     @app.route("/dev/login")
@@ -156,6 +443,21 @@ def create_app(db_manager=None, debug=False):
             session.clear()
             session["user_id"] = test_user.id
             return redirect(url_for("dashboard"))
+
+    @app.route("/local/login")
+    def local_login():
+        """Local dashboard sign-in for loopback development runs."""
+        if not LOCAL_AUTH:
+            return redirect(url_for("login", error="Local sign-in is not enabled"))
+
+        user_id, _ = _ensure_dashboard_user(
+            LOCAL_AUTH_SUB,
+            LOCAL_AUTH_EMAIL,
+            LOCAL_AUTH_NAME,
+        )
+        session.clear()
+        session["user_id"] = user_id
+        return redirect(url_for("dashboard"))
 
     @app.route("/auth/google")
     def google_auth():
@@ -288,6 +590,52 @@ def create_app(db_manager=None, debug=False):
                 {
                     "user": user.to_dict(),
                     "google_oauth_configured": _google_oauth_ready(),
+                }
+            )
+
+    @app.route("/api/integrations/status")
+    @login_required
+    def get_integrations_status():
+        """Return account, CLI, and provider-key integration status."""
+        with db_manager.get_session() as session_db:
+            user = _current_user(session_db)
+            if not user:
+                session.clear()
+                return jsonify({"error": "Session expired"}), 401
+
+            keys = (
+                session_db.query(UserAPIKey)
+                .filter(UserAPIKey.user_id == user.id)
+                .order_by(desc(UserAPIKey.updated_at))
+                .all()
+            )
+            project_id, environment = _dashboard_scope()
+            auth_method = (
+                "local"
+                if user.google_sub in {LOCAL_AUTH_SUB, "dev-test-user"}
+                else "google"
+            )
+
+            return jsonify(
+                {
+                    "user": user.to_dict(),
+                    "google": {
+                        "connected": auth_method == "google",
+                        "configured": _google_oauth_ready(),
+                        "auth_method": auth_method,
+                        "email": user.email,
+                    },
+                    "cli": {
+                        "project_id": project_id or "<project-id>",
+                        "environment": environment or "production",
+                        "database": _database_label(),
+                        "commands": _cli_commands(project_id, environment),
+                    },
+                    "provider_keys": {
+                        "count": len(keys),
+                        "providers": sorted({key.provider for key in keys}),
+                        "keys": [key.to_dict() for key in keys],
+                    },
                 }
             )
 
@@ -454,39 +802,9 @@ def create_app(db_manager=None, debug=False):
             timeframe = request.args.get("timeframe", "24h")
 
             with db_manager.get_session() as session_db:
-                delta = _parse_timeframe(timeframe)
-                cutoff = datetime.utcnow() - delta
-
-                stats = (
-                    session_db.query(
-                        func.count(Event.id).label("total_calls"),
-                        func.sum(Event.total_tokens).label("total_tokens"),
-                        func.sum(Event.cost).label("total_cost"),
-                        func.avg(Event.latency).label("avg_latency"),
-                        func.sum(func.cast(~Event.success, Integer)).label("error_count"),
-                    )
-                    .filter(Event.timestamp >= cutoff)
-                    .first()
-                )
-
-                total_calls = stats.total_calls or 0
-                total_tokens = stats.total_tokens or 0
-                total_cost = float(stats.total_cost or 0.0)
-                avg_latency = float(stats.avg_latency or 0.0)
-                error_count = stats.error_count or 0
-                error_rate = (error_count / total_calls * 100) if total_calls > 0 else 0.0
-
+                project_id, environment = _dashboard_scope()
                 return jsonify(
-                    {
-                        "total_calls": total_calls,
-                        "total_tokens": total_tokens,
-                        "total_cost": round(total_cost, 4),
-                        "avg_cost_per_call": (
-                            round(total_cost / total_calls, 4) if total_calls > 0 else 0
-                        ),
-                        "avg_latency": round(avg_latency, 2),
-                        "error_rate": round(error_rate, 2),
-                    }
+                    _build_summary_payload(session_db, timeframe, project_id, environment)
                 )
         except Exception as exc:  # pragma: no cover
             return jsonify({"error": str(exc)}), 500
@@ -501,12 +819,11 @@ def create_app(db_manager=None, debug=False):
             cutoff = datetime.utcnow() - delta
 
             with db_manager.get_session() as session_db:
-                breakdown = (
+                breakdown = _apply_event_scope(
                     session_db.query(Event.provider, func.sum(Event.cost).label("total_cost"))
                     .filter(Event.timestamp >= cutoff)
                     .group_by(Event.provider)
-                    .all()
-                )
+                ).all()
 
                 result = {provider: float(cost) for provider, cost in breakdown}
                 return jsonify(result)
@@ -525,51 +842,50 @@ def create_app(db_manager=None, debug=False):
             with db_manager.get_session() as session_db:
                 # Model breakdown
                 model_breakdown = (
-                    session_db.query(
-                        Event.model,
-                        func.count(Event.id).label("count"),
-                        func.sum(Event.cost).label("total_cost"),
-                        func.sum(Event.total_tokens).label("total_tokens"),
+                    _apply_event_scope(
+                        session_db.query(
+                            Event.model,
+                            func.count(Event.id).label("count"),
+                            func.sum(Event.cost).label("total_cost"),
+                            func.sum(Event.total_tokens).label("total_tokens"),
+                        ).filter(Event.timestamp >= cutoff)
                     )
-                    .filter(Event.timestamp >= cutoff)
                     .group_by(Event.model)
                     .all()
                 )
 
                 # Provider breakdown with details
                 provider_breakdown = (
-                    session_db.query(
-                        Event.provider,
-                        func.count(Event.id).label("count"),
-                        func.sum(Event.cost).label("total_cost"),
-                        func.avg(Event.latency).label("avg_latency"),
-                        func.sum(Event.total_tokens).label("total_tokens"),
+                    _apply_event_scope(
+                        session_db.query(
+                            Event.provider,
+                            func.count(Event.id).label("count"),
+                            func.sum(Event.cost).label("total_cost"),
+                            func.avg(Event.latency).label("avg_latency"),
+                            func.sum(Event.total_tokens).label("total_tokens"),
+                        ).filter(Event.timestamp >= cutoff)
                     )
-                    .filter(Event.timestamp >= cutoff)
                     .group_by(Event.provider)
                     .all()
                 )
 
                 # Top expensive calls
                 expensive_calls = (
-                    session_db.query(Event)
-                    .filter(Event.timestamp >= cutoff)
+                    _apply_event_scope(session_db.query(Event).filter(Event.timestamp >= cutoff))
                     .order_by(desc(Event.cost))
                     .limit(5)
                     .all()
                 )
 
                 # Token usage stats
-                token_stats = (
+                token_stats = _apply_event_scope(
                     session_db.query(
                         func.sum(Event.input_tokens).label("total_prompt_tokens"),
                         func.sum(Event.output_tokens).label("total_completion_tokens"),
                         func.avg(Event.input_tokens).label("avg_prompt_tokens"),
                         func.avg(Event.output_tokens).label("avg_completion_tokens"),
-                    )
-                    .filter(Event.timestamp >= cutoff)
-                    .first()
-                )
+                    ).filter(Event.timestamp >= cutoff)
+                ).first()
 
                 return jsonify(
                     {
@@ -637,42 +953,123 @@ def create_app(db_manager=None, debug=False):
             cutoff = datetime.utcnow() - delta
 
             with db_manager.get_session() as session_db:
-                events = (
-                    session_db.query(Event)
-                    .filter(Event.timestamp >= cutoff)
-                    .order_by(Event.timestamp)
-                    .all()
-                )
-
+                bucket = _bucket_column(session_db.get_bind().dialect.name, interval)
                 buckets = {}
-                for event in events:
-                    bucket_key = _get_time_bucket(event.timestamp, interval)
-                    if bucket_key not in buckets:
-                        buckets[bucket_key] = {"calls": 0, "tokens": 0, "cost": 0.0}
-                    buckets[bucket_key]["calls"] += 1
-                    buckets[bucket_key]["tokens"] += event.total_tokens or 0
-                    buckets[bucket_key]["cost"] += event.cost or 0.0
+                if bucket is not None:
+                    rows = (
+                        _apply_event_scope(
+                            session_db.query(
+                                bucket,
+                                func.count(Event.id),
+                                func.sum(Event.total_tokens),
+                                func.sum(Event.cost),
+                            ).filter(Event.timestamp >= cutoff)
+                        )
+                        .group_by(bucket)
+                        .all()
+                    )
+                    for bucket_key, calls, tokens, cost in rows:
+                        buckets[bucket_key] = {
+                            "calls": calls,
+                            "tokens": int(tokens or 0),
+                            "cost": float(cost or 0.0),
+                        }
+                else:
+                    rows = _apply_event_scope(
+                        session_db.query(Event.timestamp, Event.total_tokens, Event.cost).filter(
+                            Event.timestamp >= cutoff
+                        )
+                    ).yield_per(5000)
+                    for timestamp, tokens, cost in rows:
+                        bucket_key = _get_time_bucket(timestamp, interval)
+                        if bucket_key not in buckets:
+                            buckets[bucket_key] = {"calls": 0, "tokens": 0, "cost": 0.0}
+                        buckets[bucket_key]["calls"] += 1
+                        buckets[bucket_key]["tokens"] += tokens or 0
+                        buckets[bucket_key]["cost"] += cost or 0.0
 
                 result = [{"timestamp": key, **value} for key, value in sorted(buckets.items())]
                 return jsonify(result)
         except Exception as exc:  # pragma: no cover
             return jsonify({"error": str(exc)}), 500
 
+    @app.route("/api/metrics/anomalies")
+    @login_required
+    def get_metric_anomalies():
+        """Get anomaly detection for the selected event scope."""
+        try:
+            timeframe = request.args.get("timeframe", "24h")
+            limit = min(max(int(request.args.get("limit", 8)), 1), 25)
+            project_id, environment = _dashboard_scope()
+
+            with db_manager.get_session() as session_db:
+                return jsonify(
+                    _build_anomaly_payload(
+                        session_db,
+                        timeframe=timeframe,
+                        project_id=project_id,
+                        environment=environment,
+                        limit=limit,
+                    )
+                )
+        except Exception as exc:  # pragma: no cover
+            return jsonify({"error": str(exc)}), 500
+
     @app.route("/api/events/recent")
     @login_required
     def get_recent_events():
-        """Get recent events."""
+        """
+        Get recent events, newest first.
+
+        Pass before_id=<id of the last event shown> for the next page, and
+        tag=key:value (or key:(untagged)) to keep events with that tag.
+        """
         try:
-            limit = int(request.args.get("limit", 50))
+            limit = min(max(int(request.args.get("limit", 50)), 1), 200)
+            timeframe = request.args.get("timeframe")
+            before_id = request.args.get("before_id", type=int)
+            tag = request.args.get("tag") or ""
 
             with db_manager.get_session() as session_db:
-                events = session_db.query(Event).order_by(desc(Event.timestamp)).limit(limit).all()
+                query = _apply_event_scope(session_db.query(Event))
+                if timeframe:
+                    query = query.filter(
+                        Event.timestamp >= datetime.utcnow() - _parse_timeframe(timeframe)
+                    )
+                # Drill-down filters from the Overview (a model row, a provider bar, failed calls).
+                if request.args.get("provider"):
+                    query = query.filter(Event.provider == request.args["provider"])
+                if request.args.get("model"):
+                    query = query.filter(Event.model == request.args["model"])
+                if request.args.get("status") in ("ok", "error"):
+                    query = query.filter(Event.success.is_(request.args["status"] == "ok"))
+                if before_id:
+                    query = query.filter(Event.id < before_id)
+                if ":" in tag:
+                    key, value = tag.split(":", 1)
+                    # JSON_EXTRACT on SQLite, #>> on PostgreSQL. Missing keys come back NULL.
+                    tag_value = Event.metadata_[("tags", key)].as_string()
+                    if value == "(untagged)":
+                        query = query.filter(tag_value.is_(None))
+                    else:
+                        query = query.filter(tag_value == value)
+
+                events = (
+                    query.order_by(desc(Event.timestamp), desc(Event.id)).limit(limit).all()
+                )
 
                 return jsonify([event.to_dict() for event in events])
         except Exception as exc:  # pragma: no cover
             return jsonify({"error": str(exc)}), 500
 
     # ==================== LIVE MONITORING ENDPOINTS ====================
+
+    @app.route("/healthz")
+    def healthz():
+        """Load balancer check: 200 when the database answers SELECT 1, else 503."""
+        if db_manager.health_check():
+            return jsonify({"ok": True})
+        return jsonify({"ok": False}), 503
 
     @app.route("/metrics")
     def prometheus_metrics():
@@ -730,6 +1127,21 @@ def create_app(db_manager=None, debug=False):
         except Exception as exc:
             return jsonify({"error": str(exc)}), 500
 
+    @app.route("/api/live/stats")
+    @login_required
+    def get_live_stats():
+        """Get live dashboard stats and anomaly detection in one response."""
+        try:
+            timeframe = request.args.get("timeframe", "24h")
+            project_id, environment = _dashboard_scope()
+
+            with db_manager.get_session() as session_db:
+                return jsonify(
+                    _build_live_stats_payload(session_db, timeframe, project_id, environment)
+                )
+        except Exception as exc:
+            return jsonify({"error": str(exc)}), 500
+
     @app.route("/api/live/stream")
     @login_required
     def live_metrics_stream():
@@ -743,21 +1155,24 @@ def create_app(db_manager=None, debug=False):
                 updateDashboard(metrics);
             };
         """
+        timeframe = request.args.get("timeframe", "24h")
+        project_id, environment = _dashboard_scope()
+        stream_seconds = os.getenv("STACKSENSE_LIVE_STREAM_SECONDS")
+        max_stream_seconds = int(stream_seconds) if stream_seconds else 45 if os.getenv("VERCEL") else 0
 
         def generate_metrics():
             """Generate metrics stream."""
-            while True:
+            started_at = time.monotonic()
+            while not max_stream_seconds or time.monotonic() - started_at < max_stream_seconds:
                 try:
-                    metrics_dict = monitor.get_metrics_dict()
-                    alerts = monitor.get_alerts(limit=10)
-
-                    data = {
-                        "timestamp": datetime.utcnow().isoformat(),
-                        "prometheus_available": metrics_dict.get("prometheus_available", False),
-                        "recent_alerts": alerts,
-                        "alerts_count": metrics_dict.get("alerts_count", 0),
-                        "health_checks": metrics_dict.get("health_checks", {}),
-                    }
+                    with db_manager.get_session() as session_db:
+                        data = _build_live_stats_payload(
+                            session_db,
+                            timeframe=timeframe,
+                            project_id=project_id,
+                            environment=environment,
+                        )
+                    data["recent_alerts"] = monitor.get_alerts(limit=10)
 
                     yield f"data: {json.dumps(data)}\n\n"
                     time.sleep(5)  # Update every 5 seconds
@@ -769,7 +1184,7 @@ def create_app(db_manager=None, debug=False):
                     time.sleep(5)
 
         return Response(
-            generate_metrics(),
+            stream_with_context(generate_metrics()),
             mimetype="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
@@ -838,25 +1253,25 @@ def create_app(db_manager=None, debug=False):
                 # Count configured features
                 routing_rules_count = (
                     session_db.query(RoutingRule)
-                    .filter(RoutingRule.user_id == user.id, RoutingRule.is_active == True)
+                    .filter(RoutingRule.user_id == user.id, RoutingRule.is_active.is_(True))
                     .count()
                 )
 
                 budgets_count = (
                     session_db.query(Budget)
-                    .filter(Budget.user_id == user.id, Budget.is_active == True)
+                    .filter(Budget.user_id == user.id, Budget.is_active.is_(True))
                     .count()
                 )
 
                 sla_configs_count = (
                     session_db.query(SLAConfig)
-                    .filter(SLAConfig.user_id == user.id, SLAConfig.is_active == True)
+                    .filter(SLAConfig.user_id == user.id, SLAConfig.is_active.is_(True))
                     .count()
                 )
 
                 policies_count = (
                     session_db.query(Policy)
-                    .filter(Policy.user_id == user.id, Policy.is_active == True)
+                    .filter(Policy.user_id == user.id, Policy.is_active.is_(True))
                     .count()
                 )
 
@@ -874,17 +1289,23 @@ def create_app(db_manager=None, debug=False):
                 # Get loop detections
                 loop_detections = (
                     session_db.query(AgentRun)
-                    .filter(AgentRun.user_id == user.id, AgentRun.loop_detected == True)
+                    .filter(AgentRun.user_id == user.id, AgentRun.loop_detected.is_(True))
                     .count()
                 )
 
                 # Get events for analysis
-                total_events = session_db.query(Event).count()
+                total_events = (
+                    _apply_owner_scope(session_db.query(func.count(Event.id))).scalar() or 0
+                )
 
                 # Simple waste estimation (events with high cost per token)
                 if total_events > 0:
                     avg_cost_per_token = (
-                        session_db.query(func.avg(Event.cost / func.nullif(Event.total_tokens, 0)))
+                        _apply_owner_scope(
+                            session_db.query(
+                                func.avg(Event.cost / func.nullif(Event.total_tokens, 0))
+                            )
+                        )
                         .filter(Event.total_tokens > 0)
                         .scalar()
                         or 0.0
@@ -893,7 +1314,7 @@ def create_app(db_manager=None, debug=False):
                     # Find inefficient calls (2x+ above average cost per token)
                     threshold = avg_cost_per_token * 2
                     wasteful_events = (
-                        session_db.query(func.sum(Event.cost))
+                        _apply_owner_scope(session_db.query(func.sum(Event.cost)))
                         .filter(
                             Event.total_tokens > 0, (Event.cost / Event.total_tokens) > threshold
                         )
@@ -901,7 +1322,9 @@ def create_app(db_manager=None, debug=False):
                         or 0.0
                     )
 
-                    total_cost = session_db.query(func.sum(Event.cost)).scalar() or 0.0
+                    total_cost = (
+                        _apply_owner_scope(session_db.query(func.sum(Event.cost))).scalar() or 0.0
+                    )
                     waste_percentage = (
                         (wasteful_events / total_cost * 100) if total_cost > 0 else 0.0
                     )
@@ -927,6 +1350,18 @@ def create_app(db_manager=None, debug=False):
         except Exception as exc:
             return jsonify({"error": str(exc)}), 500
 
+    register_product_routes(
+        app, db_manager, login_required, _current_user, _apply_event_scope, _apply_owner_scope
+    )
+    register_ingest_routes(app, db_manager, login_required, _current_user)
+    attach_web_frontend(
+        app,
+        auth_options=lambda: {
+            "google": _google_oauth_ready(),
+            "local": LOCAL_AUTH and not DEV_MODE,
+            "dev": DEV_MODE,
+        },
+    )
     return app
 
 
@@ -954,6 +1389,23 @@ def _parse_timeframe(timeframe: str) -> timedelta:
     return timedelta(hours=24)
 
 
+# Bucket labels match _get_time_bucket, e.g. "2026-06-10T14:00:00".
+BUCKET_FORMATS = {
+    "sqlite": {"1h": "%Y-%m-%dT%H:00:00", "1d": "%Y-%m-%dT00:00:00"},
+    "postgresql": {"1h": 'YYYY-MM-DD"T"HH24":00:00"', "1d": 'YYYY-MM-DD"T00:00:00"'},
+}
+
+
+def _bucket_column(dialect: str, interval: str):
+    """SQL expression that labels each event with its time bucket, or None to bucket in Python."""
+    fmt = BUCKET_FORMATS.get(dialect, {}).get(interval)
+    if fmt is None:
+        return None
+    if dialect == "sqlite":
+        return func.strftime(fmt, Event.timestamp)
+    return func.to_char(Event.timestamp, fmt)
+
+
 def _get_time_bucket(timestamp: datetime, interval: str) -> str:
     """Get time bucket for timestamp."""
     if interval == "1h":
@@ -963,7 +1415,7 @@ def _get_time_bucket(timestamp: datetime, interval: str) -> str:
     return timestamp.isoformat()
 
 
-def run_server(host="127.0.0.1", port=5000, debug=False, db_manager=None):
+def run_server(host="127.0.0.1", port=5001, debug=False, db_manager=None, local_auth=None):
     """
     Run the dashboard server.
 
@@ -973,6 +1425,9 @@ def run_server(host="127.0.0.1", port=5000, debug=False, db_manager=None):
         debug: Enable debug mode
         db_manager: DatabaseManager instance
     """
-    app = create_app(db_manager=db_manager, debug=debug)
+    resolved_local_auth = _resolve_local_auth(host, local_auth=local_auth)
+    app = create_app(db_manager=db_manager, debug=debug, local_auth=resolved_local_auth)
     print(f"StackSense Dashboard running at http://{host}:{port}")
+    if resolved_local_auth:
+        print("Local dashboard sign-in enabled")
     app.run(host=host, port=port, debug=debug)

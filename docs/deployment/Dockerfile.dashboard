@@ -27,8 +27,7 @@ ENV PYTHONUNBUFFERED=1 \
     STACKSENSE_DB_URL=postgresql://stacksense:stacksense@postgres:5432/stacksense
 
 # Expose dashboard port
-EXPOSE 5000
+EXPOSE 5001
 
 # Run dashboard
-CMD ["python", "-c", "from stacksense.dashboard import run_server; run_server(host='0.0.0.0', port=5000)"]
-
+CMD ["python", "-c", "from stacksense.dashboard import run_server; run_server(host='0.0.0.0', port=5001)"]

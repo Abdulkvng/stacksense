@@ -5,7 +5,7 @@ Tests for database functionality
 import pytest
 from datetime import datetime
 from stacksense.database.models import Event
-from stacksense.database.connection import DatabaseManager
+from stacksense.database.connection import DatabaseManager, _resolve_database_url
 
 
 def test_database_connection(temp_db):
@@ -99,3 +99,40 @@ def test_event_to_dict(temp_db):
         assert "model" in event_dict
         assert event_dict["provider"] == "openai"
 
+
+def test_database_url_uses_hosted_env_before_sqlite(monkeypatch):
+    """Hosted deployments should not silently choose local SQLite."""
+    monkeypatch.delenv("STACKSENSE_DATABASE_URL", raising=False)
+    monkeypatch.delenv("STACKSENSE_DB_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("POSTGRES_URL_NON_POOLING", raising=False)
+    monkeypatch.setenv("POSTGRES_URL", "postgres://user:pass@db.example.com:5432/stacksense")
+
+    assert (
+        _resolve_database_url()
+        == "postgresql+psycopg2://user:pass@db.example.com:5432/stacksense"
+    )
+
+
+def test_database_url_keeps_explicit_driver(monkeypatch):
+    monkeypatch.setenv(
+        "STACKSENSE_DATABASE_URL", "postgresql+psycopg://user:pass@db.example.com/stacksense"
+    )
+
+    assert _resolve_database_url() == "postgresql+psycopg://user:pass@db.example.com/stacksense"
+
+
+def test_vercel_without_database_url_uses_ephemeral_tmp_sqlite(monkeypatch):
+    """Preview deployments can boot, but storage is intentionally ephemeral."""
+    for name in (
+        "STACKSENSE_DATABASE_URL",
+        "STACKSENSE_DB_URL",
+        "DATABASE_URL",
+        "POSTGRES_URL",
+        "POSTGRES_URL_NON_POOLING",
+        "STACKSENSE_DB_PATH",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("VERCEL", "1")
+
+    assert _resolve_database_url() == "sqlite:////tmp/stacksense.db"

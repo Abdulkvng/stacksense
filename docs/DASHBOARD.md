@@ -25,17 +25,17 @@ pip install stacksense[dashboard]
 from stacksense.dashboard import run_server
 
 # Start dashboard server
-run_server(host='127.0.0.1', port=5000, debug=True)
+run_server(host='127.0.0.1', port=5001, debug=True)
 ```
 
 ### Option 2: CLI Command
 
 ```bash
 # Run dashboard
-stacksense-dashboard --host 0.0.0.0 --port 5000
+stacksense dashboard --host 0.0.0.0 --port 5001
 
 # With custom database
-stacksense-dashboard --db-url postgresql://user:pass@host:5432/stacksense
+stacksense dashboard --db-url postgresql://user:pass@host:5432/stacksense
 ```
 
 ### Option 3: Programmatic
@@ -51,14 +51,14 @@ ss = StackSense(api_key="your_key")
 app = create_app(db_manager=ss.db_manager)
 
 # Run with Flask
-app.run(host='0.0.0.0', port=5000, debug=True)
+app.run(host='0.0.0.0', port=5001, debug=True)
 ```
 
 ## Access Dashboard
 
 Once running, open your browser to:
 ```
-http://localhost:5000
+http://localhost:5001
 ```
 
 ## Dashboard Features
@@ -86,7 +86,7 @@ The dashboard exposes REST API endpoints:
 - `GET /api/metrics/summary?timeframe=24h` - Get metrics summary
 - `GET /api/metrics/cost-breakdown?timeframe=24h` - Get cost by provider
 - `GET /api/metrics/usage-over-time?timeframe=24h&interval=1h` - Get usage over time
-- `GET /api/events/recent?limit=50` - Get recent events
+- `GET /api/events/recent?limit=50&timeframe=24h` - Get recent events
 
 ## Customization
 
@@ -99,7 +99,7 @@ run_server(port=8080)
 ### Custom Host
 
 ```python
-run_server(host='0.0.0.0', port=5000)  # Accessible from network
+run_server(host='0.0.0.0', port=5001)  # Accessible from network
 ```
 
 ### Production Deployment
@@ -109,7 +109,7 @@ from stacksense.dashboard import create_app
 from waitress import serve
 
 app = create_app()
-serve(app, host='0.0.0.0', port=5000)
+serve(app, host='0.0.0.0', port=5001)
 ```
 
 ## Design Philosophy
@@ -185,4 +185,3 @@ The dashboard features:
 - Alert configuration
 - User authentication
 - Multi-project support
-

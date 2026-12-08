@@ -33,6 +33,8 @@ class Event(Base):
     timestamp = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
     project_id = Column(String(255), nullable=False, index=True)
     environment = Column(String(50), nullable=False, index=True)
+    # Dashboard user whose ingest key sent the event; None for events written locally by the SDK.
+    owner_id = Column(Integer, nullable=True, index=True)
 
     # Event details
     event_type = Column(String(50), default="api_call", nullable=False)
@@ -221,4 +223,61 @@ class UserAPIKey(Base):
             "is_active": self.is_active,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+class IngestKey(Base):
+    """StackSense key an SDK sends events with. Only the SHA-256 of the key is stored."""
+
+    __tablename__ = "ingest_keys"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name = Column(String(120), nullable=False)
+    prefix = Column(String(16), nullable=False)
+    key_hash = Column(String(64), nullable=False, unique=True, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    last_used_at = Column(DateTime, nullable=True)
+    revoked_at = Column(DateTime, nullable=True)
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert key to dictionary; never includes the key itself."""
+        return {
+            "id": self.id,
+            "name": self.name,
+            "prefix": self.prefix,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "last_used_at": self.last_used_at.isoformat() if self.last_used_at else None,
+            "revoked_at": self.revoked_at.isoformat() if self.revoked_at else None,
+        }
+
+
+class SpendBudget(Base):
+    """Monthly spend limit for a project/environment, owned by a dashboard user."""
+
+    __tablename__ = "spend_budgets"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name = Column(String(120), nullable=False)
+    project_id = Column(String(255), nullable=True)  # None covers every project
+    environment = Column(String(50), nullable=True)  # None covers every environment
+    monthly_limit = Column(Float, nullable=False)
+    alert_threshold_pct = Column(Integer, default=80, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert budget to dictionary."""
+        return {
+            "id": self.id,
+            "name": self.name,
+            "project_id": self.project_id,
+            "environment": self.environment,
+            "monthly_limit": self.monthly_limit,
+            "alert_threshold_pct": self.alert_threshold_pct,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
         }

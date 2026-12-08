@@ -1,1076 +1,743 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>StackSense Dashboard - AI Infrastructure Intelligence</title>
-    <meta name="theme-color" content="#ffffff">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-
-        :root {
-            --bg: #fafbfc;
-            --surface: #ffffff;
-            --surface-hover: #f6f8fa;
-            --border: #e1e4e8;
-            --border-strong: #d1d5db;
-            --text: #1f2937;
-            --text-secondary: #6b7280;
-            --text-tertiary: #9ca3af;
-            --primary: #2563eb;
-            --primary-hover: #1d4ed8;
-            --success: #10b981;
-            --success-bg: #d1fae5;
-            --warning: #f59e0b;
-            --warning-bg: #fef3c7;
-            --danger: #ef4444;
-            --danger-bg: #fee2e2;
-            --purple: #8b5cf6;
-            --purple-bg: #ede9fe;
-            --blue: #3b82f6;
-            --blue-bg: #dbeafe;
-            --radius: 8px;
-            --radius-lg: 12px;
-            --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-            --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
-            --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-            --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
-            --transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-
-        body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            background: var(--bg);
-            color: var(--text);
-            line-height: 1.5;
-            -webkit-font-smoothing: antialiased;
-            overflow-x: hidden;
-        }
-
-        /* Command Palette */
-        .cmd-palette {
-            position: fixed;
-            inset: 0;
-            background: rgba(0, 0, 0, 0.5);
-            backdrop-filter: blur(4px);
-            display: none;
-            align-items: flex-start;
-            justify-content: center;
-            padding-top: 15vh;
-            z-index: 9999;
-            animation: fadeIn 0.15s ease;
-        }
-
-        .cmd-palette.active { display: flex; }
-
-        .cmd-palette-content {
-            width: 640px;
-            max-width: 90vw;
-            background: var(--surface);
-            border-radius: var(--radius-lg);
-            box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
-            animation: slideDown 0.2s ease;
-        }
-
-        .cmd-palette-input {
-            width: 100%;
-            padding: 20px 24px;
-            border: none;
-            border-bottom: 1px solid var(--border);
-            font-size: 1rem;
-            font-weight: 500;
-            outline: none;
-        }
-
-        .cmd-palette-results {
-            max-height: 400px;
-            overflow-y: auto;
-            padding: 8px;
-        }
-
-        .cmd-result {
-            padding: 12px 16px;
-            border-radius: var(--radius);
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            transition: var(--transition);
-        }
-
-        .cmd-result:hover, .cmd-result.selected {
-            background: var(--surface-hover);
-        }
-
-        .cmd-result-icon {
-            width: 36px;
-            height: 36px;
-            border-radius: var(--radius);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.2rem;
-            background: var(--blue-bg);
-        }
-
-        .cmd-result-content h4 {
-            font-size: 0.9rem;
-            font-weight: 600;
-            color: var(--text);
-        }
-
-        .cmd-result-content p {
-            font-size: 0.8rem;
-            color: var(--text-secondary);
-            margin-top: 2px;
-        }
-
-        /* Dashboard Header */
-        .dashboard-header {
-            background: var(--surface);
-            border-bottom: 1px solid var(--border);
-            padding: 16px 0;
-            position: sticky;
-            top: 0;
-            z-index: 100;
-            backdrop-filter: blur(12px);
-            background: rgba(255, 255, 255, 0.95);
-        }
-
-        .header-container {
-            max-width: 1600px;
-            margin: 0 auto;
-            padding: 0 32px;
-        }
-
-        .header-top {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 16px;
-        }
-
-        .brand {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            text-decoration: none;
-        }
-
-        .brand-logo {
-            width: 40px;
-            height: 40px;
-            background: linear-gradient(135deg, var(--primary) 0%, var(--purple) 100%);
-            border-radius: 10px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: white;
-            font-weight: 800;
-            font-size: 1.1rem;
-            letter-spacing: -0.02em;
-        }
-
-        .brand-text {
-            font-size: 1.25rem;
-            font-weight: 700;
-            letter-spacing: -0.02em;
-            color: var(--text);
-        }
-
-        .header-actions {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .search-trigger {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            padding: 8px 16px;
-            background: var(--surface-hover);
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
-            cursor: pointer;
-            transition: var(--transition);
-            font-size: 0.875rem;
-            color: var(--text-secondary);
-        }
-
-        .search-trigger:hover {
-            border-color: var(--border-strong);
-        }
-
-        .kbd {
-            display: inline-flex;
-            align-items: center;
-            padding: 2px 6px;
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: 4px;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 0.7rem;
-            font-weight: 600;
-            color: var(--text-tertiary);
-        }
-
-        .header-controls {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-        }
-
-        .time-range-selector {
-            display: flex;
-            gap: 4px;
-            background: var(--surface-hover);
-            padding: 4px;
-            border-radius: var(--radius);
-            border: 1px solid var(--border);
-        }
-
-        .time-btn {
-            padding: 6px 12px;
-            border: none;
-            background: transparent;
-            border-radius: 5px;
-            cursor: pointer;
-            font-size: 0.8rem;
-            font-weight: 500;
-            color: var(--text-secondary);
-            transition: var(--transition);
-        }
-
-        .time-btn:hover {
-            color: var(--text);
-        }
-
-        .time-btn.active {
-            background: var(--surface);
-            color: var(--text);
-            box-shadow: var(--shadow-sm);
-            font-weight: 600;
-        }
-
-        .filter-group {
-            display: flex;
-            gap: 8px;
-        }
-
-        .filter-btn {
-            padding: 8px 14px;
-            border: 1px solid var(--border);
-            background: var(--surface);
-            border-radius: var(--radius);
-            cursor: pointer;
-            font-size: 0.85rem;
-            font-weight: 500;
-            color: var(--text-secondary);
-            transition: var(--transition);
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .filter-btn:hover {
-            border-color: var(--border-strong);
-            color: var(--text);
-        }
-
-        .filter-btn.active {
-            background: var(--primary);
-            border-color: var(--primary);
-            color: white;
-        }
-
-        .refresh-btn {
-            padding: 8px 14px;
-            border: 1px solid var(--border);
-            background: var(--surface);
-            border-radius: var(--radius);
-            cursor: pointer;
-            font-size: 0.85rem;
-            font-weight: 600;
-            color: var(--text);
-            transition: var(--transition);
-        }
-
-        .refresh-btn:hover {
-            background: var(--surface-hover);
-        }
-
-        .user-chip {
-            padding: 8px 16px;
-            background: var(--surface-hover);
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
-            font-size: 0.875rem;
-            font-weight: 500;
-            color: var(--text);
-        }
-
-        /* Dashboard Container */
-        .dashboard-container {
-            max-width: 1600px;
-            margin: 0 auto;
-            padding: 24px 32px;
-        }
-
-        /* AI Insights Banner */
-        .insights-banner {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            padding: 20px 24px;
-            border-radius: var(--radius-lg);
-            margin-bottom: 24px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            box-shadow: var(--shadow-md);
-        }
-
-        .insights-content {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-        }
-
-        .insights-icon {
-            width: 48px;
-            height: 48px;
-            background: rgba(255, 255, 255, 0.2);
-            border-radius: var(--radius);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.5rem;
-        }
-
-        .insights-text h3 {
-            font-size: 1rem;
-            font-weight: 700;
-            margin-bottom: 4px;
-        }
-
-        .insights-text p {
-            font-size: 0.875rem;
-            opacity: 0.9;
-        }
-
-        .insights-action {
-            padding: 10px 20px;
-            background: white;
-            color: #667eea;
-            border: none;
-            border-radius: var(--radius);
-            font-weight: 600;
-            cursor: pointer;
-            transition: var(--transition);
-        }
-
-        .insights-action:hover {
-            transform: translateY(-2px);
-            box-shadow: var(--shadow-md);
-        }
-
-        /* Stats Grid */
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-            gap: 20px;
-            margin-bottom: 24px;
-        }
-
-        .stat-card {
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: var(--radius-lg);
-            padding: 24px;
-            transition: var(--transition);
-            position: relative;
-            overflow: hidden;
-        }
-
-        .stat-card:hover {
-            box-shadow: var(--shadow-md);
-            transform: translateY(-2px);
-        }
-
-        .stat-card::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 3px;
-            background: linear-gradient(90deg, var(--primary), var(--purple));
-        }
-
-        .stat-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 16px;
-        }
-
-        .stat-label {
-            font-size: 0.875rem;
-            font-weight: 500;
-            color: var(--text-secondary);
-        }
-
-        .stat-trend {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            padding: 4px 8px;
-            border-radius: 12px;
-            font-size: 0.75rem;
-            font-weight: 600;
-        }
-
-        .stat-trend.up {
-            background: var(--success-bg);
-            color: var(--success);
-        }
-
-        .stat-trend.down {
-            background: var(--danger-bg);
-            color: var(--danger);
-        }
-
-        .stat-value {
-            font-size: 2.5rem;
-            font-weight: 700;
-            color: var(--text);
-            margin-bottom: 8px;
-            font-family: 'Instrument Serif', serif;
-            letter-spacing: -0.03em;
-        }
-
-        .stat-subtitle {
-            font-size: 0.8rem;
-            color: var(--text-tertiary);
-        }
-
-        .stat-chart {
-            margin-top: 16px;
-            height: 60px;
-        }
-
-        /* Chart Grid */
-        .chart-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 20px;
-            margin-bottom: 24px;
-        }
-
-        .chart-card {
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: var(--radius-lg);
-            padding: 24px;
-        }
-
-        .chart-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 20px;
-        }
-
-        .chart-title {
-            font-size: 1.1rem;
-            font-weight: 700;
-            color: var(--text);
-        }
-
-        .chart-actions {
-            display: flex;
-            gap: 8px;
-        }
-
-        .chart-action-btn {
-            padding: 6px 10px;
-            border: 1px solid var(--border);
-            background: var(--surface);
-            border-radius: var(--radius);
-            cursor: pointer;
-            font-size: 0.75rem;
-            color: var(--text-secondary);
-            transition: var(--transition);
-        }
-
-        .chart-action-btn:hover {
-            background: var(--surface-hover);
-            color: var(--text);
-        }
-
-        .chart-container {
-            position: relative;
-            height: 300px;
-        }
-
-        /* Recommendations Panel */
-        .recommendations {
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: var(--radius-lg);
-            padding: 24px;
-            margin-bottom: 24px;
-        }
-
-        .recommendations-header {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            margin-bottom: 20px;
-        }
-
-        .recommendations-icon {
-            width: 40px;
-            height: 40px;
-            background: var(--warning-bg);
-            border-radius: var(--radius);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.3rem;
-        }
-
-        .recommendations-title h3 {
-            font-size: 1.1rem;
-            font-weight: 700;
-            color: var(--text);
-        }
-
-        .recommendations-title p {
-            font-size: 0.85rem;
-            color: var(--text-secondary);
-        }
-
-        .recommendation-list {
-            display: grid;
-            gap: 12px;
-        }
-
-        .recommendation-item {
-            padding: 16px 20px;
-            background: var(--bg);
-            border: 1px solid var(--border);
-            border-left: 3px solid var(--warning);
-            border-radius: var(--radius);
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            transition: var(--transition);
-        }
-
-        .recommendation-item:hover {
-            background: var(--surface-hover);
-            box-shadow: var(--shadow-sm);
-        }
-
-        .recommendation-content h4 {
-            font-size: 0.95rem;
-            font-weight: 600;
-            color: var(--text);
-            margin-bottom: 6px;
-        }
-
-        .recommendation-content p {
-            font-size: 0.85rem;
-            color: var(--text-secondary);
-            line-height: 1.5;
-        }
-
-        .recommendation-impact {
-            padding: 8px 12px;
-            background: var(--success-bg);
-            border-radius: var(--radius);
-            font-size: 0.85rem;
-            font-weight: 600;
-            color: var(--success);
-            white-space: nowrap;
-        }
-
-        /* Animations */
-        @keyframes fadeIn {
-            from { opacity: 0; }
-            to { opacity: 1; }
-        }
-
-        @keyframes slideDown {
-            from {
-                opacity: 0;
-                transform: translateY(-20px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
-        }
-
-        .loading {
-            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-        }
-
-        /* Responsive */
-        @media (max-width: 1200px) {
-            .chart-grid {
-                grid-template-columns: 1fr;
-            }
-        }
-
-        @media (max-width: 768px) {
-            .stats-grid {
-                grid-template-columns: 1fr;
-            }
-
-            .header-controls {
-                flex-direction: column;
-                align-items: stretch;
-            }
-
-            .dashboard-container {
-                padding: 16px;
-            }
-        }
-    </style>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>StackSense Dashboard</title>
+<style>
+@font-face{font-family:"Arcadia Text";font-weight:400 500;src:url("https://cdn.mercury.com/builds/426adc618c0f1ad215a8f4c65253df58129e5103/webfonts/ArcadiaText-Variable.woff2") format("woff2");font-display:block}
+@font-face{font-family:"Arcadia Display";font-weight:380 500;src:url("https://cdn.mercury.com/builds/426adc618c0f1ad215a8f4c65253df58129e5103/webfonts/ArcadiaDisplay-Variable.woff2") format("woff2");font-display:block}
+@font-face{font-family:"Roboto Mono";font-weight:400;src:url("https://cdn.mercury.com/builds/426adc618c0f1ad215a8f4c65253df58129e5103/webfonts/roboto-mono-latin-400-normal.woff2") format("woff2");font-display:block}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --ds-font-family-display:"Arcadia Display",system-ui,sans-serif;--ds-font-family-text:"Arcadia Text",system-ui,sans-serif;--ds-font-family-monospace:"Roboto Mono",monospace;
+  --ds-background-default:#fff;--ds-background-sidebar:#fbfcfd;--ds-background-canvas:#ededf3;--ds-background-surface-raised:#fff;--ds-background-surface-floating:#fff;
+  --ds-background-default-hovered:#7073930f;--ds-background-secondary:#7073931a;--ds-background-secondary-hovered:#70739329;--ds-background-secondary-high-contrast:#70739329;
+  --ds-background-primary:#5266eb;--ds-background-primary-hovered:#465bd1;--ds-background-emphasized:#5266eb1a;--ds-background-success:#1885541a;--ds-background-error:#d032751a;--ds-background-warning:#c450001a;--ds-background-inverted:#1e1e2a;
+  --ds-text-title:#1e1e2a;--ds-text-emphasized:#1e1e2a;--ds-text-default:#363644;--ds-text-secondary:#535461;--ds-text-tertiary:#70707d;--ds-text-placeholder:#9d9da8;--ds-text-link:#465bd1;--ds-text-on-primary:#fff;
+  --ds-text-success:#036e43;--ds-text-error:#b0175f;--ds-text-warning:#a44200;--ds-text-money:#363644;--ds-text-money-out:#b0175f;--ds-text-money-in:#036e43;
+  --ds-border-default:#7073931a;--ds-border-emphasized:#70739329;--ds-border-input:#70739329;--ds-border-focus-ring:#a7b6f8;--ds-border-error:#d0327538;
+  --ds-icon-default:#363644;--ds-icon-secondary:#70707d;--ds-icon-tertiary:#9d9da8;--ds-icon-primary:#5266eb;--ds-icon-success:#188554;--ds-icon-error:#d03275;--ds-icon-warning:#c45000;
+  --ds-data-visualization-segment-primary:#5266eb;--ds-data-visualization-segment-secondary:#a7b6f8;--ds-data-visualization-segment-background:#70739329;
+  --ds-border-radius-small:4px;--ds-border-radius-medium:8px;--ds-border-radius-large:12px;--ds-border-radius-round:100%;
+  --layout-side-bar-width:200px;--layout-dashboard-content-width:968px;--layout-dashboard-top-padding:24px;--layout-dashboard-horizontal-padding:32px;--layout-dashboard-padding-bottom:112px;--layout-dashboard-top-bar-height:48px;--header-height:64px;
+  --shadow-floating:0 1px 4px #b7bbdb24,0 0 1px #afb2cee6,0 8px 12px #0e0e2d14,0 14px 20px #04043405;
+}
+html,body{min-height:100%}
+body{font-family:var(--ds-font-family-text);font-weight:360;background:var(--ds-background-canvas);color:var(--ds-text-title);line-height:1;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+button,input,select{font:inherit}
+button{cursor:pointer;font-family:var(--ds-font-family-text);color:inherit;background:none;border:0}
+.app-shell{display:grid;grid-template-columns:var(--layout-side-bar-width) minmax(0,1fr);min-height:100vh;background:var(--ds-background-default)}
+.sidebar{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;background:var(--ds-background-sidebar);border-right:1px solid var(--ds-border-default);padding:16px 12px;color:var(--ds-text-default)}
+.workspace{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 8px 16px;border-bottom:1px solid var(--ds-border-default)}
+.brand-mark{width:28px;height:28px;border-radius:var(--ds-border-radius-medium);background:var(--ds-background-primary);color:var(--ds-text-on-primary);display:grid;place-items:center;font-weight:480;font-size:11px;letter-spacing:.6px}
+.brand-text{min-width:0}.brand-name{font-weight:480;font-size:15px;color:var(--ds-text-title);line-height:20px}.brand-sub{font-family:var(--ds-font-family-text);font-size:12px;line-height:20px;color:var(--ds-text-placeholder);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scope-stack{display:grid;gap:8px;margin:16px 0 20px}
+.scope-pill{background:var(--ds-background-secondary);border-radius:var(--ds-border-radius-medium);padding:8px 12px;min-width:0}
+.scope-label{font-size:10px;letter-spacing:.2px;text-transform:uppercase;color:var(--ds-text-tertiary);line-height:20px}
+.scope-value{font-size:12px;line-height:20px;color:var(--ds-text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav-scroll{overflow:auto;padding:0 0 12px;flex:1}
+.nav-group{margin-bottom:20px}
+.nav-group-title{font-size:10px;font-weight:400;letter-spacing:.2px;text-transform:uppercase;color:var(--ds-text-tertiary);line-height:20px;padding:0 8px 4px}
+.nav-item{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;min-height:32px;text-decoration:none;color:var(--ds-text-secondary);padding:4px 8px;border-radius:var(--ds-border-radius-medium);font-size:14px;font-weight:400;line-height:20px;margin:1px 0}
+.nav-item:hover{background:var(--ds-background-secondary);color:var(--ds-text-emphasized)}
+.nav-item.active{background:var(--ds-background-secondary-high-contrast);color:var(--ds-text-title)}
+.nav-glyph{width:20px;height:20px;border-radius:var(--ds-border-radius-small);display:grid;place-items:center;font-size:11px;color:var(--ds-icon-tertiary);background:transparent}
+.nav-item.active .nav-glyph{color:var(--ds-icon-primary)}
+.nav-badge{font-size:11px;line-height:20px;color:var(--ds-text-placeholder)}
+.rail-footer{border-top:1px solid var(--ds-border-default);padding:12px 8px 0;display:grid;gap:10px}
+.user-mini{display:flex;align-items:center;gap:8px;min-width:0}.avatar{width:28px;height:28px;border-radius:var(--ds-border-radius-round);object-fit:cover;border:1px solid var(--ds-border-default);background:var(--ds-background-secondary)}
+.user-name{font-size:13px;font-weight:480;line-height:20px;color:var(--ds-text-title);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.user-email{font-size:12px;line-height:20px;color:var(--ds-text-placeholder);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.logout-btn{border-radius:var(--ds-border-radius-medium);background:var(--ds-background-secondary);color:var(--ds-text-secondary);min-height:32px;padding:4px 12px;font-size:13px;font-weight:480;text-align:left}
+.logout-btn:hover{background:var(--ds-background-secondary-hovered);color:var(--ds-text-title)}
+.content{min-width:0;display:flex;flex-direction:column}
+.topbar{position:sticky;top:0;z-index:50;height:var(--header-height);background:rgba(255,255,255,.88);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--ds-border-default);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 32px}
+.crumb{font-size:12px;line-height:20px;color:var(--ds-text-tertiary)}
+.top-actions{display:flex;align-items:center;gap:8px;min-width:0}
+.timeframes{display:inline-flex;gap:2px;padding:2px;border-radius:16px;background:var(--ds-background-secondary)}
+.time-btn{border:0;background:transparent;color:var(--ds-text-secondary);border-radius:14px;min-height:28px;padding:4px 10px;font-size:13px;font-weight:480;line-height:20px}
+.time-btn:hover{background:var(--ds-background-secondary-hovered);color:var(--ds-text-title)}
+.time-btn.active{background:var(--ds-background-default);color:var(--ds-text-title);box-shadow:0 0 1px #afb2ce8f,0 1px 4px #0404341a}
+.action-btn{background:var(--ds-background-secondary);color:var(--ds-text-default);border-radius:16px;min-height:32px;padding:4px 16px;font-size:13px;font-weight:480;line-height:20px;white-space:nowrap}
+.action-btn:hover{background:var(--ds-background-secondary-hovered);color:var(--ds-text-emphasized)}
+.action-btn.primary{background:var(--ds-background-primary);color:var(--ds-text-on-primary)}
+.action-btn.primary:hover{background:var(--ds-background-primary-hovered)}
+.page{padding:var(--layout-dashboard-top-padding) var(--layout-dashboard-horizontal-padding) var(--layout-dashboard-padding-bottom);display:none;max-width:calc(var(--layout-dashboard-content-width) + var(--layout-dashboard-horizontal-padding) * 2);width:100%;margin:0 auto}
+.page.active{display:block}
+.page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:24px}
+.kicker{font-size:10px;letter-spacing:.2px;text-transform:uppercase;color:var(--ds-text-tertiary);line-height:20px;margin-bottom:4px}
+h1{font-family:var(--ds-font-family-display);font-size:34px;font-weight:380;line-height:44px;color:var(--ds-text-title);letter-spacing:0}
+h1 em{font-family:inherit;font-style:normal;color:var(--ds-text-title)}
+.page-copy{max-width:640px;color:var(--ds-text-secondary);font-size:15px;line-height:24px;margin-top:4px}
+.status{display:inline-flex;align-items:center;gap:6px;border-radius:4px;padding:0 8px;min-height:20px;font-size:12px;font-weight:400;line-height:20px;border:0;background:var(--ds-background-secondary-high-contrast);color:var(--ds-text-default)}
+.status.ok{background:var(--ds-background-success);color:var(--ds-text-success)}
+.status.err{background:var(--ds-background-error);color:var(--ds-text-error)}
+.status.warn{background:var(--ds-background-warning);color:var(--ds-text-warning)}
+.status.info{background:var(--ds-background-emphasized);color:var(--ds-text-link)}
+.cards-5{display:grid;grid-template-columns:repeat(5,1fr);border:1px solid var(--ds-border-default);border-radius:var(--ds-border-radius-large);overflow:hidden;background:var(--ds-background-surface-raised);margin-bottom:16px}
+.stat-card{padding:16px;border-right:1px solid var(--ds-border-default);min-width:0}
+.stat-card:last-child{border-right:none}
+.stat-label{font-size:10px;font-weight:400;letter-spacing:.2px;text-transform:uppercase;color:var(--ds-text-tertiary);line-height:20px;margin-bottom:4px}
+.stat-value{font-family:var(--ds-font-family-display);font-size:28px;font-weight:380;line-height:36px;color:var(--ds-text-money);white-space:nowrap}
+.stat-note{font-size:13px;color:var(--ds-text-secondary);line-height:20px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.live-strip{display:grid;grid-template-columns:1.2fr repeat(3,1fr);border:1px solid var(--ds-border-default);border-radius:var(--ds-border-radius-large);background:var(--ds-background-surface-raised);overflow:hidden;margin-bottom:24px}
+.live-cell{padding:12px 16px;border-right:1px solid var(--ds-border-default);min-width:0}.live-cell:last-child{border-right:none}
+.live-label{font-size:10px;font-weight:400;letter-spacing:.2px;text-transform:uppercase;color:var(--ds-text-tertiary);line-height:20px}.live-value{font-size:13px;line-height:20px;color:var(--ds-text-default);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pulse{display:inline-flex;width:8px;height:8px;border-radius:50%;background:var(--ds-icon-warning);margin-right:8px}.pulse.on{background:var(--ds-icon-success)}
+.main-grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px}
+.two-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.panel{border:1px solid var(--ds-border-default);background:var(--ds-background-surface-raised);border-radius:var(--ds-border-radius-large);overflow:hidden}
+.panel + .panel{margin-top:16px}.panel.soft{background:var(--ds-background-surface-raised)}
+.panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:16px;border-bottom:1px solid var(--ds-border-default)}
+.panel-title{font-size:15px;font-weight:480;line-height:24px;color:var(--ds-text-title)}.panel-sub{font-size:13px;color:var(--ds-text-secondary);line-height:20px;margin-top:0}
+.signal{padding:20px 16px}.signal-text{font-family:var(--ds-font-family-display);font-size:24px;font-weight:380;line-height:32px;color:var(--ds-text-title)}.signal-text em{font-style:normal;color:var(--ds-text-title)}.signal-meta{font-size:14px;line-height:20px;color:var(--ds-text-secondary);margin-top:8px}
+.timeline{padding:16px}.timeline-bars{height:220px;display:flex;align-items:flex-end;gap:6px;border-bottom:1px solid var(--ds-border-default);padding-top:12px}.bar-wrap{flex:1;min-width:6px;display:flex;align-items:flex-end;height:100%}.bar{width:100%;min-height:2px;background:var(--ds-data-visualization-segment-primary);border-radius:4px 4px 0 0;position:relative}.bar:hover::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:13px;color:var(--ds-text-on-primary);background:var(--ds-background-inverted);padding:8px 12px;border-radius:var(--ds-border-radius-medium);box-shadow:var(--shadow-floating);z-index:3}.timeline-axis{display:flex;justify-content:space-between;gap:12px;margin-top:8px;font-size:12px;color:var(--ds-text-tertiary);line-height:20px}
+.list{padding:4px 0}.row{display:grid;grid-template-columns:1fr auto;gap:12px;padding:12px 16px;border-bottom:1px solid var(--ds-border-default)}.row:last-child{border-bottom:none}.row-name{font-size:14px;font-weight:480;line-height:20px;color:var(--ds-text-title)}.row-sub{font-size:12px;color:var(--ds-text-tertiary);line-height:20px;margin-top:0}.row-value{font-size:13px;color:var(--ds-text-default);line-height:20px;text-align:right;white-space:nowrap}.meter{grid-column:1/-1;height:4px;background:var(--ds-data-visualization-segment-background);border-radius:4px;overflow:hidden;margin-top:2px}.meter-fill{height:100%;background:var(--ds-data-visualization-segment-primary);border-radius:4px}
+.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse}thead th{padding:10px 16px;background:var(--ds-background-sidebar);border-bottom:1px solid var(--ds-border-default);font-size:10px;font-weight:400;letter-spacing:.2px;text-transform:uppercase;color:var(--ds-text-tertiary);text-align:left;white-space:nowrap;line-height:20px}tbody td{padding:12px 16px;border-bottom:1px solid var(--ds-border-default);font-size:14px;color:var(--ds-text-default);line-height:20px;vertical-align:middle;white-space:nowrap}tbody tr:hover td{background:var(--ds-background-default-hovered)}.mono{font-family:var(--ds-font-family-monospace);font-size:12px;line-height:20px}
+.empty{padding:40px 24px;text-align:center;color:var(--ds-text-secondary);font-size:14px;line-height:20px}.empty strong{display:block;color:var(--ds-text-title);font-weight:480;margin-bottom:4px}
+.error-banner{display:none;margin-bottom:16px;padding:12px 16px;border:1px solid var(--ds-border-error);background:var(--ds-background-error);color:var(--ds-text-error);border-radius:var(--ds-border-radius-medium);font-size:14px;line-height:20px}
+.insight-stack{display:grid}.insight-item{display:grid;grid-template-columns:24px 1fr auto;gap:12px;align-items:start;padding:12px 16px;border-bottom:1px solid var(--ds-border-default)}.insight-item:last-child{border-bottom:none}.insight-dot{width:24px;height:24px;border-radius:var(--ds-border-radius-round);display:grid;place-items:center;font-size:12px;color:var(--ds-icon-primary);background:var(--ds-background-emphasized)}.insight-title{font-size:14px;font-weight:480;line-height:20px;color:var(--ds-text-title)}.insight-copy{font-size:13px;color:var(--ds-text-secondary);line-height:20px;margin-top:0}.insight-value{font-size:13px;color:var(--ds-text-default);line-height:20px;white-space:nowrap}
+.routing-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:16px}.heat-cell{border:1px solid var(--ds-border-default);border-radius:var(--ds-border-radius-medium);padding:12px;background:var(--ds-background-sidebar)}.heat-label{font-size:12px;color:var(--ds-text-tertiary);line-height:20px;margin-bottom:8px}.heat-value{font-size:15px;font-weight:480;line-height:24px;color:var(--ds-text-title)}.heat-bar{height:4px;background:var(--ds-data-visualization-segment-background);border-radius:99px;overflow:hidden;margin-top:8px}.heat-fill{height:100%;background:var(--ds-data-visualization-segment-primary)}
+.integration-grid{display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:1px solid var(--ds-border-default)}.integration-cell{padding:16px;border-right:1px solid var(--ds-border-default);border-bottom:1px solid var(--ds-border-default);min-width:0}.integration-cell:nth-child(2n){border-right:none}.integration-cell.wide{grid-column:1/-1;border-right:none;border-bottom:none}.cell-kicker{font-size:10px;color:var(--ds-text-tertiary);letter-spacing:.2px;text-transform:uppercase;line-height:20px;margin-bottom:4px}.cell-title{font-size:15px;font-weight:480;line-height:24px;color:var(--ds-text-title);margin-bottom:0}.cell-copy{font-size:14px;color:var(--ds-text-secondary);line-height:20px}.command-block{margin-top:12px;padding:12px;background:var(--ds-background-sidebar);border:1px solid var(--ds-border-default);border-radius:var(--ds-border-radius-medium);overflow:auto}.command-block code{display:block;font-family:var(--ds-font-family-monospace);font-size:12px;color:var(--ds-text-default);line-height:20px;white-space:nowrap}
+.key-form{display:grid;grid-template-columns:140px 1fr 1.4fr auto;gap:12px;align-items:end;margin-top:16px}.field{display:grid;gap:4px;min-width:0}.field label{font-size:13px;font-weight:400;letter-spacing:.1px;color:var(--ds-text-secondary);line-height:20px}.field input,.field select{width:100%;font-size:15px;color:var(--ds-text-title);background:var(--ds-background-sidebar);border:1px solid var(--ds-border-input);border-radius:var(--ds-border-radius-medium);padding:8px 12px;min-height:40px;outline:none}.field input:focus,.field select:focus{border-color:var(--ds-border-focus-ring);box-shadow:0 0 0 3px #a7b6f833}.mini-btn{background:var(--ds-background-primary);color:var(--ds-text-on-primary);border-radius:20px;font-size:13px;font-weight:480;line-height:20px;min-height:40px;padding:8px 20px;white-space:nowrap}.mini-btn.ghost{background:var(--ds-background-secondary);color:var(--ds-text-default)}.form-message{font-size:13px;color:var(--ds-text-secondary);line-height:20px;margin-top:8px;min-height:20px}.key-list{margin-top:16px;border-top:1px solid var(--ds-border-default)}.key-row{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--ds-border-default)}
+.placeholder{border:1px dashed var(--ds-border-emphasized);border-radius:var(--ds-border-radius-large);padding:24px;background:var(--ds-background-sidebar);color:var(--ds-text-secondary);font-size:14px;line-height:20px}
+.mobile-toggle{display:none}
+@media(max-width:1100px){:root{--layout-side-bar-width:0px;--layout-dashboard-horizontal-padding:16px}.app-shell{grid-template-columns:1fr}.sidebar{position:relative;height:auto}.nav-scroll{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.nav-group{margin-bottom:0}.main-grid,.two-grid,.integration-grid{grid-template-columns:1fr}.cards-5{grid-template-columns:repeat(2,1fr)}.stat-card{border-bottom:1px solid var(--ds-border-default)}.stat-card:nth-child(2n){border-right:none}.live-strip{grid-template-columns:repeat(2,1fr)}.live-cell:nth-child(2n){border-right:none}.integration-cell{border-right:none}.key-form{grid-template-columns:1fr 1fr}.routing-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:720px){.topbar{height:auto;align-items:flex-start;flex-direction:column;padding:12px 16px}.top-actions{width:100%;overflow:auto}.page{padding:20px 16px 72px}.page-head{align-items:flex-start;flex-direction:column}h1{font-size:28px;line-height:36px}.cards-5,.live-strip,.routing-grid{grid-template-columns:1fr}.stat-card,.live-cell{border-right:none}.key-form{grid-template-columns:1fr}.nav-scroll{grid-template-columns:1fr}.app-shell{display:block}}
+</style>
 </head>
 <body>
-    <!-- Command Palette -->
-    <div class="cmd-palette" id="cmdPalette">
-        <div class="cmd-palette-content">
-            <input type="text" class="cmd-palette-input" placeholder="Search anything... (Cmd+K)" id="cmdInput" autocomplete="off">
-            <div class="cmd-palette-results" id="cmdResults">
-                <div class="cmd-result">
-                    <div class="cmd-result-icon">📊</div>
-                    <div class="cmd-result-content">
-                        <h4>View Cost Breakdown</h4>
-                        <p>See detailed cost analysis by model and provider</p>
-                    </div>
-                </div>
-                <div class="cmd-result">
-                    <div class="cmd-result-icon">💡</div>
-                    <div class="cmd-result-content">
-                        <h4>Optimization Tips</h4>
-                        <p>Get AI-powered recommendations to reduce costs</p>
-                    </div>
-                </div>
-                <div class="cmd-result">
-                    <div class="cmd-result-icon">🔍</div>
-                    <div class="cmd-result-content">
-                        <h4>Search Events</h4>
-                        <p>Find specific API calls and errors</p>
-                    </div>
-                </div>
-            </div>
-        </div>
+<div class="app-shell">
+  <aside class="sidebar" aria-label="Dashboard navigation">
+    <div class="workspace">
+      <div class="brand-mark">SS</div>
+      <div class="brand-text">
+        <div class="brand-name">StackSense</div>
+        <div class="brand-sub" id="workspaceSub">Loading workspace</div>
+      </div>
     </div>
 
-    <!-- Dashboard Header -->
-    <header class="dashboard-header">
-        <div class="header-container">
-            <div class="header-top">
-                <a href="/" class="brand">
-                    <div class="brand-logo">SS</div>
-                    <span class="brand-text">StackSense</span>
-                </a>
+    <div class="scope-stack" aria-label="Current scope">
+      <div class="scope-pill"><div class="scope-label">Project</div><div class="scope-value" id="projectScope">Loading</div></div>
+      <div class="scope-pill"><div class="scope-label">Environment</div><div class="scope-value" id="environmentScope">Loading</div></div>
+    </div>
 
-                <div class="search-trigger" id="searchTrigger">
-                    <span>🔍 Search</span>
-                    <span class="kbd">⌘K</span>
-                </div>
+    <nav class="nav-scroll">
+      <div class="nav-group">
+        <div class="nav-group-title">Monitor</div>
+        <a href="/dashboard" class="nav-item" data-view-link="overview"><span class="nav-glyph">O</span><span>Overview</span><span class="nav-badge" id="overviewBadge">Live</span></a>
+        <a href="/dashboard/insights" class="nav-item" data-view-link="insights"><span class="nav-glyph">I</span><span>Insights</span><span class="nav-badge">Core</span></a>
+        <a href="/dashboard/requests" class="nav-item" data-view-link="requests"><span class="nav-glyph">R</span><span>Requests</span><span class="nav-badge" id="requestBadge">0</span></a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">Control</div>
+        <a href="/dashboard/routing" class="nav-item" data-view-link="routing"><span class="nav-glyph">D</span><span>Routing</span><span class="nav-badge">Beta</span></a>
+        <a href="/dashboard/optimizer" class="nav-item" data-view-link="optimizer"><span class="nav-glyph">P</span><span>Optimizer</span><span class="nav-badge">Beta</span></a>
+        <a href="/dashboard/security" class="nav-item" data-view-link="security"><span class="nav-glyph">S</span><span>Security</span><span class="nav-badge">Rules</span></a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">Configure</div>
+        <a href="/dashboard/integrations" class="nav-item" data-view-link="integrations"><span class="nav-glyph">K</span><span>Keys & CLI</span><span class="nav-badge" id="keyBadge">0</span></a>
+        <a href="/dashboard/settings" class="nav-item" data-view-link="settings"><span class="nav-glyph">G</span><span>Settings</span><span class="nav-badge">Org</span></a>
+      </div>
+    </nav>
 
-                <div class="header-actions">
-                    <button class="refresh-btn" id="refreshBtn">↻ Refresh</button>
-                    <div class="user-chip" id="userChip">
-                        <span id="userName">Loading...</span>
-                    </div>
-                </div>
-            </div>
-
-            <div class="header-controls">
-                <div class="time-range-selector">
-                    <button class="time-btn" data-range="1h">1H</button>
-                    <button class="time-btn active" data-range="24h">24H</button>
-                    <button class="time-btn" data-range="7d">7D</button>
-                    <button class="time-btn" data-range="30d">30D</button>
-                </div>
-
-                <div class="filter-group">
-                    <button class="filter-btn" data-filter="all">All Providers</button>
-                    <button class="filter-btn" data-filter="openai">OpenAI</button>
-                    <button class="filter-btn" data-filter="anthropic">Anthropic</button>
-                    <button class="filter-btn" data-filter="production">Production Only</button>
-                </div>
-            </div>
+    <div class="rail-footer">
+      <div class="user-mini">
+        <img class="avatar" id="userAvatar" hidden alt=""/>
+        <div style="min-width:0">
+          <div class="user-name" id="userName">Loading account</div>
+          <div class="user-email" id="userEmail">Signed in</div>
         </div>
+      </div>
+      <button class="logout-btn" id="logoutBtn" type="button">Sign out</button>
+    </div>
+  </aside>
+
+  <main class="content">
+    <header class="topbar">
+      <div>
+        <div class="crumb" id="breadcrumb">Dashboard / Overview</div>
+        <div class="crumb" id="rangeMeta">Reading latest events</div>
+      </div>
+      <div class="top-actions">
+        <div class="timeframes" aria-label="Time range">
+          <button class="time-btn" data-timeframe="1h" type="button">1H</button>
+          <button class="time-btn active" data-timeframe="24h" type="button">24H</button>
+          <button class="time-btn" data-timeframe="7d" type="button">7D</button>
+          <button class="time-btn" data-timeframe="30d" type="button">30D</button>
+        </div>
+        <button class="action-btn" id="refreshBtn" type="button">Refresh</button>
+        <button class="action-btn primary" data-open-view="integrations" type="button">Connect</button>
+      </div>
     </header>
 
-    <!-- Dashboard Content -->
-    <div class="dashboard-container">
-        <!-- AI Insights Banner -->
-        <div class="insights-banner">
-            <div class="insights-content">
-                <div class="insights-icon">🤖</div>
-                <div class="insights-text">
-                    <h3>AI-Powered Insight</h3>
-                    <p>You could save $342/month by routing 40% of GPT-4 requests to GPT-4-turbo for non-critical tasks</p>
-                </div>
-            </div>
-            <button class="insights-action">View Details →</button>
+    <section class="page active" data-view="overview">
+      <div class="error-banner" id="errorBanner"></div>
+      <div class="page-head">
+        <div>
+          <div class="kicker">Live project ledger</div>
+          <h1>Your AI traffic,<br><em>priced as it happens.</em></h1>
+          <p class="page-copy">Track cost over time, model mix, recent requests, and live anomaly context from the same operating surface.</p>
         </div>
+        <span class="status info" id="databaseScope">Database loading</span>
+      </div>
 
-        <!-- Stats Grid -->
-        <div class="stats-grid">
-            <div class="stat-card">
-                <div class="stat-header">
-                    <span class="stat-label">Total Spend (24h)</span>
-                    <span class="stat-trend down">↓ 12%</span>
-                </div>
-                <div class="stat-value" id="totalCost">$0.00</div>
-                <div class="stat-subtitle">$2,430 this month • On track for budget</div>
-                <canvas class="stat-chart" id="costSparkline"></canvas>
-            </div>
+      <section class="cards-5 loading" id="metricGrid" aria-label="Metrics">
+        <div class="stat-card"><div class="stat-label">Total spend</div><div class="stat-value" id="totalCost">$0.00</div><div class="stat-note" id="costNote">Loading cost</div></div>
+        <div class="stat-card"><div class="stat-label">API calls</div><div class="stat-value" id="totalCalls">0</div><div class="stat-note" id="callsNote">Loading calls</div></div>
+        <div class="stat-card"><div class="stat-label">Tokens</div><div class="stat-value" id="totalTokens">0</div><div class="stat-note" id="tokensNote">Prompt + completion</div></div>
+        <div class="stat-card"><div class="stat-label">Avg latency</div><div class="stat-value" id="avgLatency">0ms</div><div class="stat-note" id="latencyNote">Across captured calls</div></div>
+        <div class="stat-card"><div class="stat-label">Error rate</div><div class="stat-value" id="errorRate">0%</div><div class="stat-note" id="errorNote">Successful calls</div></div>
+      </section>
 
-            <div class="stat-card">
-                <div class="stat-header">
-                    <span class="stat-label">API Calls</span>
-                    <span class="stat-trend up">↑ 23%</span>
-                </div>
-                <div class="stat-value" id="totalCalls">0</div>
-                <div class="stat-subtitle">142K this month • Peak: 2.3K/hr</div>
-                <canvas class="stat-chart" id="callsSparkline"></canvas>
-            </div>
+      <section class="live-strip" aria-label="Live statistics">
+        <div class="live-cell"><div class="live-label">Live stream</div><div class="live-value" id="liveStatus"><span class="pulse"></span>Connecting</div></div>
+        <div class="live-cell"><div class="live-label">Last event</div><div class="live-value" id="liveLastEvent">Waiting for events</div></div>
+        <div class="live-cell"><div class="live-label">Last minute</div><div class="live-value" id="liveMinuteStats">0 calls</div></div>
+        <div class="live-cell"><div class="live-label">Anomaly watch</div><div class="live-value" id="liveAnomalyStats">No signal yet</div></div>
+      </section>
 
-            <div class="stat-card">
-                <div class="stat-header">
-                    <span class="stat-label">Avg Latency</span>
-                    <span class="stat-trend down">↓ 8%</span>
-                </div>
-                <div class="stat-value" id="avgLatency">0ms</div>
-                <div class="stat-subtitle">p95: 450ms • p99: 890ms</div>
-                <canvas class="stat-chart" id="latencySparkline"></canvas>
-            </div>
-
-            <div class="stat-card">
-                <div class="stat-header">
-                    <span class="stat-label">Token Efficiency</span>
-                    <span class="stat-trend up">↑ 15%</span>
-                </div>
-                <div class="stat-value">87%</div>
-                <div class="stat-subtitle">12% waste detected • Savings potential: $45/day</div>
-                <canvas class="stat-chart" id="efficiencySparkline"></canvas>
-            </div>
+      <div class="main-grid">
+        <div>
+          <section class="panel soft">
+            <div class="panel-head"><div><div class="panel-title">Operating signal</div><div class="panel-sub">Generated from current database rows</div></div><span class="status info" id="anomalyStatus">Scanning</span></div>
+            <div class="signal"><div class="signal-text" id="signalText">Loading the event ledger.</div><div class="signal-meta" id="signalMeta">No static recommendations here.</div></div>
+          </section>
+          <section class="panel">
+            <div class="panel-head"><div><div class="panel-title">Cost and call flow</div><div class="panel-sub">Bucketed by selected timeframe</div></div><div class="scope-value" id="timelineTotal">$0.00</div></div>
+            <div class="timeline"><div class="timeline-bars" id="timelineBars"></div><div class="timeline-axis"><span id="timelineStart">Start</span><span id="timelineEnd">Now</span></div></div>
+          </section>
         </div>
+        <aside>
+          <section class="panel">
+            <div class="panel-head"><div><div class="panel-title">Anomaly watch</div><div class="panel-sub">This window versus previous window</div></div></div>
+            <div class="list" id="anomalyList"></div>
+          </section>
+          <section class="panel">
+            <div class="panel-head"><div><div class="panel-title">Providers</div><div class="panel-sub">Spend, tokens, latency by vendor</div></div></div>
+            <div class="list" id="providersList"></div>
+          </section>
+        </aside>
+      </div>
+    </section>
 
-        <!-- Cost Optimization Recommendations -->
-        <div class="recommendations">
-            <div class="recommendations-header">
-                <div class="recommendations-icon">💡</div>
-                <div class="recommendations-title">
-                    <h3>Cost Optimization Recommendations</h3>
-                    <p>AI-powered insights to reduce your infrastructure costs</p>
-                </div>
+    <section class="page" data-view="insights">
+      <div class="page-head"><div><div class="kicker">Cost intelligence</div><h1>Cost over time<br><em>and cost by model.</em></h1><p class="page-copy">Follow trend, model mix, provider mix, and the expensive calls behind the spend pattern.</p></div></div>
+      <div class="main-grid">
+        <section class="panel">
+          <div class="panel-head"><div><div class="panel-title">Cost flow</div><div class="panel-sub">Same source as overview, expanded for analysis</div></div><div class="scope-value" id="insightsTotal">$0.00</div></div>
+          <div class="timeline"><div class="timeline-bars" id="insightsTimelineBars"></div><div class="timeline-axis"><span id="insightsTimelineStart">Start</span><span id="insightsTimelineEnd">Now</span></div></div>
+        </section>
+        <aside>
+          <section class="panel">
+            <div class="panel-head"><div><div class="panel-title">Model mix</div><div class="panel-sub">Calls grouped by model</div></div></div>
+            <div class="list" id="modelsList"></div>
+          </section>
+          <section class="panel">
+            <div class="panel-head"><div><div class="panel-title">Highest-cost calls</div><div class="panel-sub">Top events in this range</div></div></div>
+            <div class="list" id="expensiveList"></div>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <section class="page" data-view="requests">
+      <div class="page-head"><div><div class="kicker">Request ledger</div><h1>Every request,<br><em>with the audit trail intact.</em></h1><p class="page-copy">Inspect the calls behind cost, security, anomaly, and routing decisions, including failed requests.</p></div><span class="status info" id="eventCount">0 rows</span></div>
+      <section class="panel">
+        <div class="panel-head"><div><div class="panel-title">Recent requests</div><div class="panel-sub">Raw calls persisted by StackSense</div></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Time</th><th>Provider</th><th>Model</th><th>Tokens</th><th>Cost</th><th>Latency</th><th>Status</th></tr></thead><tbody id="eventsBody"></tbody></table></div>
+      </section>
+    </section>
+
+    <section class="page" data-view="routing">
+      <div class="page-head"><div><div class="kicker">Dynamic routing engine</div><h1>Routing decisions<br><em>with reasons attached.</em></h1><p class="page-copy">Compare model distribution, provider posture, latency, and routing modes from one control view.</p></div><span class="status warn">Beta</span></div>
+      <div class="two-grid">
+        <section class="panel">
+          <div class="panel-head"><div><div class="panel-title">Routing heatmap</div><div class="panel-sub">Preview surface for DRE aggregate snapshot</div></div></div>
+          <div class="routing-grid" id="routingHeatmap"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><div class="panel-title">Provider health timeline</div><div class="panel-sub">Latency, errors, and availability by vendor</div></div></div>
+          <div class="placeholder">No provider health timeline data is available in this workspace yet.</div>
+        </section>
+      </div>
+    </section>
+
+    <section class="page" data-view="optimizer">
+      <div class="page-head"><div><div class="kicker">Prompt optimization engine</div><h1>Compression savings<br><em>without request-path drag.</em></h1><p class="page-copy">Measure savings from cache hits, semantic reuse, compression, and token reduction by optimization layer.</p></div><span class="status warn">Beta</span></div>
+      <div class="two-grid">
+        <section class="panel"><div class="panel-head"><div><div class="panel-title">Optimization layers</div><div class="panel-sub">Exact cache, semantic cache, compression</div></div></div><div class="insight-stack" id="optimizerInsights"></div></section>
+        <section class="panel"><div class="panel-head"><div><div class="panel-title">Savings over time</div><div class="panel-sub">Token reduction and cost saved</div></div></div><div class="placeholder">No optimization savings have been recorded in this workspace yet.</div></section>
+      </div>
+    </section>
+
+    <section class="page" data-view="security">
+      <div class="page-head"><div><div class="kicker">Security and budgets</div><h1>Keys, IP rules,<br><em>and spend guardrails.</em></h1><p class="page-copy">Review key posture, IP activity, budget pressure, and the controls that prevent runaway AI spend.</p></div><span class="status warn">Rules</span></div>
+      <div class="two-grid">
+        <section class="panel"><div class="panel-head"><div><div class="panel-title">Budget posture</div><div class="panel-sub">Soft limit at 80%, block at 100%</div></div></div><div class="insight-stack" id="securityInsights"></div></section>
+        <section class="panel"><div class="panel-head"><div><div class="panel-title">IP audit log</div><div class="panel-sub">New IPs, velocity spikes, allowlists, and blocks</div></div></div><div class="placeholder">No IP audit activity is available in this workspace yet.</div></section>
+      </div>
+    </section>
+
+    <section class="page" data-view="integrations">
+      <div class="page-head"><div><div class="kicker">Integrations</div><h1>Google account,<br><em>CLI, and provider keys.</em></h1><p class="page-copy">Account connection, terminal commands, and encrypted provider credentials live together because they answer one question: is this workspace connected?</p></div><span class="status info" id="googleStatus">Checking</span></div>
+      <section class="panel">
+        <div class="panel-head"><div><div class="panel-title">Connection center</div><div class="panel-sub">Google identity, terminal scope, provider key vault</div></div></div>
+        <div class="integration-grid">
+          <div class="integration-cell"><div class="cell-kicker">Google account</div><div class="cell-title" id="googleAccountTitle">Loading account</div><div class="cell-copy" id="googleAccountCopy">Reading the signed-in dashboard user.</div></div>
+          <div class="integration-cell"><div class="cell-kicker">Terminal binding</div><div class="cell-title" id="cliScopeTitle">Loading CLI scope</div><div class="cell-copy" id="cliScopeCopy">The commands below match this dashboard scope.</div><div class="command-block" id="cliCommands"><code>stacksense status --timeframe 24h</code></div></div>
+          <div class="integration-cell wide">
+            <div class="cell-kicker">Provider key vault</div>
+            <div class="cell-title" id="keyVaultTitle">No provider keys loaded yet</div>
+            <div class="cell-copy">Keys are encrypted before storage and stay attached to the signed-in dashboard account.</div>
+            <form class="key-form" id="apiKeyForm">
+              <div class="field"><label for="providerSelect">Provider</label><select id="providerSelect"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="elevenlabs">ElevenLabs</option><option value="pinecone">Pinecone</option><option value="custom">Custom</option></select></div>
+              <div class="field" id="customProviderRow" hidden><label for="customProviderInput">Custom</label><input id="customProviderInput" autocomplete="off" placeholder="provider-name"/></div>
+              <div class="field"><label for="labelInput">Label</label><input id="labelInput" autocomplete="off" placeholder="Production"/></div>
+              <div class="field"><label for="apiKeyInput">API key</label><input id="apiKeyInput" type="password" autocomplete="off" placeholder="sk-..."/></div>
+              <button class="mini-btn" type="submit">Save</button>
+            </form>
+            <p class="form-message" id="keyFormMessage" role="status" aria-live="polite"></p>
+            <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:10px">
+              <div class="cell-copy" id="keyVaultCopy">Loading provider keys.</div>
+              <button class="mini-btn ghost" type="button" id="refreshKeysBtn">Refresh keys</button>
             </div>
-
-            <div class="recommendation-list">
-                <div class="recommendation-item">
-                    <div class="recommendation-content">
-                        <h4>Switch to GPT-4 Turbo for batch processing</h4>
-                        <p>65% of your GPT-4 calls are for background tasks with no latency requirements. Switching to GPT-4 Turbo would save significantly with minimal quality impact.</p>
-                    </div>
-                    <div class="recommendation-impact">Save $240/mo</div>
-                </div>
-
-                <div class="recommendation-item">
-                    <div class="recommendation-content">
-                        <h4>Reduce prompt context by 40%</h4>
-                        <p>Analysis shows 3.2K tokens per request are redundant context. Implementing smart context windowing could reduce token usage without affecting quality.</p>
-                    </div>
-                    <div class="recommendation-impact">Save $180/mo</div>
-                </div>
-
-                <div class="recommendation-item">
-                    <div class="recommendation-content">
-                        <h4>Implement response caching</h4>
-                        <p>28% of your requests are identical. Adding a 5-minute cache layer would eliminate redundant API calls and improve response times.</p>
-                    </div>
-                    <div class="recommendation-impact">Save $95/mo</div>
-                </div>
-            </div>
+            <div class="key-list" id="apiKeysList"></div>
+          </div>
         </div>
+      </section>
+    </section>
 
-        <!-- Chart Grid -->
-        <div class="chart-grid">
-            <div class="chart-card">
-                <div class="chart-header">
-                    <h3 class="chart-title">Cost Over Time</h3>
-                    <div class="chart-actions">
-                        <button class="chart-action-btn">Export</button>
-                        <button class="chart-action-btn">Zoom</button>
-                    </div>
-                </div>
-                <div class="chart-container">
-                    <canvas id="costChart"></canvas>
-                </div>
-            </div>
+    <section class="page" data-view="settings">
+      <div class="page-head"><div><div class="kicker">Workspace settings</div><h1>Deployment, storage,<br><em>and organization controls.</em></h1><p class="page-copy">Configuration belongs in a real page, not a footnote. This keeps Vercel/Postgres/Google OAuth setup visible while the dashboard grows toward RBAC and SSO.</p></div></div>
+      <div class="two-grid">
+        <section class="panel"><div class="panel-head"><div><div class="panel-title">Storage source of truth</div><div class="panel-sub">Postgres in production, SQLite locally</div></div></div><div class="insight-stack" id="settingsInsights"></div></section>
+        <section class="panel"><div class="panel-head"><div><div class="panel-title">Production checklist</div><div class="panel-sub">Vercel and OAuth readiness</div></div></div><div class="placeholder">Set `STACKSENSE_DATABASE_URL`, session/encryption secrets, secure cookies, and the Google callback URI before production launch.</div></section>
+      </div>
+    </section>
+  </main>
+</div>
 
-            <div class="chart-card">
-                <div class="chart-header">
-                    <h3 class="chart-title">Model Usage Distribution</h3>
-                    <div class="chart-actions">
-                        <button class="chart-action-btn">Details</button>
-                    </div>
-                </div>
-                <div class="chart-container">
-                    <canvas id="modelChart"></canvas>
-                </div>
-            </div>
+<script>
+const INITIAL_VIEW = {{ initial_view|tojson }};
+const state = { timeframe: "24h", view: INITIAL_VIEW || "overview", liveSource: null, data: {} };
+const el = (id) => document.getElementById(id);
+const fmtNumber = (value) => Number(value || 0).toLocaleString();
+const fmtMs = (value) => `${Math.round(Number(value || 0)).toLocaleString()}ms`;
+const fmtPct = (value) => `${Number(value || 0).toFixed(Number(value || 0) >= 10 ? 0 : 1)}%`;
+const fmtCurrency = (value) => {
+  const amount = Number(value || 0);
+  if (amount > 0 && amount < 0.01) return `$${amount.toFixed(6)}`;
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
+};
+const escapeHTML = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+const viewTitles = { overview:"Overview", insights:"Insights", requests:"Requests", routing:"Routing", optimizer:"Optimizer", security:"Security", integrations:"Integrations", settings:"Settings" };
+const viewPaths = { overview:"/dashboard", insights:"/dashboard/insights", requests:"/dashboard/requests", routing:"/dashboard/routing", optimizer:"/dashboard/optimizer", security:"/dashboard/security", integrations:"/dashboard/integrations", settings:"/dashboard/settings" };
+const timeframeToInterval = (timeframe) => {
+  const match = String(timeframe || "").match(/^(\d+)([hdw])$/);
+  if (!match) return "1h";
+  return match[2] === "d" && Number(match[1]) >= 7 ? "1d" : "1h";
+};
+const formatTime = (value) => {
+  if (!value) return "Unknown";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+};
+const shortTime = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+};
 
-            <div class="chart-card">
-                <div class="chart-header">
-                    <h3 class="chart-title">Latency Distribution</h3>
-                    <div class="chart-actions">
-                        <button class="chart-action-btn">Details</button>
-                    </div>
-                </div>
-                <div class="chart-container">
-                    <canvas id="latencyChart"></canvas>
-                </div>
-            </div>
+async function fetchJSON(url, options = {}) {
+  const response = await fetch(url, { ...options, headers: { "Accept": "application/json", ...(options.headers || {}) } });
+  if (response.status === 401) {
+    window.location.href = "/login";
+    throw new Error("Authentication required");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Request failed: ${response.status}`);
+  return data;
+}
 
-            <div class="chart-card">
-                <div class="chart-header">
-                    <h3 class="chart-title">Token Usage by Provider</h3>
-                    <div class="chart-actions">
-                        <button class="chart-action-btn">Compare</button>
-                    </div>
-                </div>
-                <div class="chart-container">
-                    <canvas id="tokenChart"></canvas>
-                </div>
-            </div>
-        </div>
+function setView(view, push = true) {
+  const nextView = viewTitles[view] ? view : "overview";
+  state.view = nextView;
+  document.querySelectorAll("[data-view]").forEach((page) => page.classList.toggle("active", page.dataset.view === nextView));
+  document.querySelectorAll("[data-view-link]").forEach((link) => link.classList.toggle("active", link.dataset.viewLink === nextView));
+  el("breadcrumb").textContent = `Dashboard / ${viewTitles[nextView]}`;
+  if (push && window.location.pathname !== viewPaths[nextView]) {
+    history.pushState({ view: nextView }, "", viewPaths[nextView]);
+  }
+}
+
+async function loadDashboard() {
+  el("metricGrid").classList.add("loading");
+  el("errorBanner").style.display = "none";
+  try {
+    const timeframe = state.timeframe;
+    const timeframeQuery = encodeURIComponent(timeframe);
+    const intervalQuery = encodeURIComponent(timeframeToInterval(timeframe));
+    const [me, summary, detailed, usage, events, integrations, liveStats] = await Promise.all([
+      fetchJSON("/api/me"),
+      fetchJSON(`/api/metrics/summary?timeframe=${timeframeQuery}`),
+      fetchJSON(`/api/metrics/detailed?timeframe=${timeframeQuery}`),
+      fetchJSON(`/api/metrics/usage-over-time?timeframe=${timeframeQuery}&interval=${intervalQuery}`),
+      fetchJSON(`/api/events/recent?limit=75&timeframe=${timeframeQuery}`),
+      fetchJSON("/api/integrations/status"),
+      fetchJSON(`/api/live/stats?timeframe=${timeframeQuery}`),
+    ]);
+    state.data = { me, summary, detailed, usage, events, integrations, liveStats };
+    renderUser(me);
+    renderScope(summary);
+    renderSummary(summary, detailed, events);
+    renderSignal(summary, detailed, events, liveStats?.anomaly_detection);
+    renderLiveStats(liveStats);
+    renderAnomalies(liveStats?.anomaly_detection);
+    renderTimelines(usage, summary);
+    renderProviders(detailed.providers || []);
+    renderModels(detailed.models || []);
+    renderExpensive(detailed.expensive_calls || []);
+    renderEvents(events || []);
+    renderIntegrations(integrations, summary);
+    renderControlViews(summary, detailed, liveStats);
+    startLiveStream();
+  } catch (error) {
+    el("errorBanner").textContent = error.message;
+    el("errorBanner").style.display = "block";
+  } finally {
+    el("metricGrid").classList.remove("loading");
+  }
+}
+
+function renderUser(me) {
+  const user = me?.user || {};
+  el("userName").textContent = user.name || "StackSense user";
+  el("userEmail").textContent = user.email || "Local session";
+  el("workspaceSub").textContent = user.email || "Project workspace";
+  if (user.avatar_url) {
+    el("userAvatar").src = user.avatar_url;
+    el("userAvatar").hidden = false;
+  }
+}
+
+function renderScope(summary) {
+  el("projectScope").textContent = summary.project_id || "All projects";
+  el("environmentScope").textContent = summary.environment || "All environments";
+  el("databaseScope").textContent = summary.database || "default database";
+  el("rangeMeta").textContent = `${summary.total_calls || 0} calls in ${summary.timeframe || state.timeframe} / ${summary.matching_events || 0} matching rows`;
+}
+
+function renderSummary(summary, detailed, events) {
+  const totalCalls = Number(summary.total_calls || 0);
+  const totalCost = Number(summary.total_cost || 0);
+  el("totalCost").textContent = fmtCurrency(totalCost);
+  el("totalCalls").textContent = fmtNumber(totalCalls);
+  el("totalTokens").textContent = fmtNumber(summary.total_tokens || 0);
+  el("avgLatency").textContent = fmtMs(summary.avg_latency || 0);
+  el("errorRate").textContent = fmtPct(summary.error_rate || 0);
+  el("costNote").textContent = totalCalls ? `${fmtCurrency(summary.avg_cost_per_call || 0)} per call` : "No spend in range";
+  el("callsNote").textContent = events.length ? `Latest ${formatTime(events[0].timestamp)}` : "No persisted requests yet";
+  const tokenStats = detailed.token_stats || {};
+  el("tokensNote").textContent = `${fmtNumber(tokenStats.total_prompt_tokens || 0)} in / ${fmtNumber(tokenStats.total_completion_tokens || 0)} out`;
+  el("latencyNote").textContent = totalCalls ? "Measured from captured calls" : "Waiting for first call";
+  el("errorNote").textContent = totalCalls ? `${fmtNumber(totalCalls - Math.round((summary.error_rate || 0) / 100 * totalCalls))} successful` : "No calls in range";
+  el("requestBadge").textContent = fmtNumber(events.length || 0);
+  el("eventCount").textContent = `${events.length} rows`;
+}
+
+function renderSignal(summary, detailed, events, anomalyData) {
+  const anomalies = anomalyData?.anomalies || [];
+  if (anomalies.length && Number(summary.total_calls || 0)) {
+    const top = anomalies[0];
+    el("signalText").innerHTML = `${fmtNumber(summary.total_calls)} calls are live, with <em>${escapeHTML(top.title || "anomaly activity")}</em> on watch.`;
+    el("signalMeta").textContent = top.description || "StackSense is comparing this window against the previous one.";
+    return;
+  }
+  if (!Number(summary.matching_events || 0)) {
+    el("signalText").innerHTML = `No requests found for <em>${escapeHTML(summary.project_id || "this scope")}</em>.`;
+    el("signalMeta").textContent = `Connected to ${summary.database || "the default database"}, but no matching rows exist yet.`;
+    return;
+  }
+  if (!Number(summary.total_calls || 0)) {
+    el("signalText").innerHTML = `Matching rows exist, but none inside <em>${escapeHTML(summary.timeframe || state.timeframe)}</em>.`;
+    el("signalMeta").textContent = "Switch to 7D or 30D to inspect older runs.";
+    return;
+  }
+  const providers = [...(detailed.providers || [])].sort((a, b) => Number(b.cost || 0) - Number(a.cost || 0));
+  const latest = events[0];
+  el("signalText").innerHTML = `${fmtNumber(summary.total_calls)} requests captured from <em>${escapeHTML(providers[0]?.provider || "your providers")}</em>, costing ${fmtCurrency(summary.total_cost)}.`;
+  el("signalMeta").textContent = latest ? `Latest request: ${latest.provider}/${latest.model || "unknown model"} at ${formatTime(latest.timestamp)}.` : "Recent request details are loading.";
+}
+
+function renderLiveStats(payload) {
+  if (!payload) return;
+  const live = payload.live || {};
+  const anomalyData = payload.anomaly_detection || {};
+  const lastEvent = live.last_event;
+  el("liveStatus").innerHTML = `<span class="pulse on"></span>Connected / ${formatTime(payload.timestamp)}`;
+  el("liveLastEvent").textContent = lastEvent ? `${lastEvent.provider || "unknown"} / ${formatTime(lastEvent.timestamp)}` : "No events yet";
+  el("liveMinuteStats").textContent = `${fmtNumber(live.calls_last_minute || 0)} calls / ${fmtCurrency(live.cost_last_minute || 0)} / ${fmtNumber(live.tokens_last_minute || 0)} tokens`;
+  const totalSignals = (anomalyData.critical_count || 0) + (anomalyData.warning_count || 0);
+  el("liveAnomalyStats").textContent = totalSignals ? `${totalSignals} active signal${totalSignals === 1 ? "" : "s"}` : "Clear";
+}
+
+function renderAnomalies(anomalyData) {
+  const statusEl = el("anomalyStatus");
+  if (!anomalyData) {
+    el("anomalyList").innerHTML = emptyBlock("Scanning", "Anomaly detection is loading.");
+    return;
+  }
+  statusEl.textContent = anomalyData.status === "clear" ? "Clear" : anomalyData.status === "alert" ? "Alert" : "Watch";
+  statusEl.className = `status ${anomalyData.status === "alert" ? "err" : anomalyData.status === "watch" ? "warn" : "ok"}`;
+  const anomalies = anomalyData.anomalies || [];
+  if (!anomalies.length) {
+    el("anomalyList").innerHTML = emptyBlock("No anomalies", `${fmtNumber(anomalyData.current_events || 0)} current events checked against ${fmtNumber(anomalyData.baseline_events || 0)} baseline events.`);
+    return;
+  }
+  el("anomalyList").innerHTML = anomalies.map((item) => `
+    <div class="insight-item">
+      <div class="insight-dot">${escapeHTML((item.metric || "A").slice(0,1).toUpperCase())}</div>
+      <div><div class="insight-title">${escapeHTML(item.title || "Usage anomaly")}</div><div class="insight-copy">${escapeHTML(item.description || "This signal crossed the anomaly threshold.")}</div></div>
+      <div class="insight-value"><span class="status ${item.severity === "critical" ? "err" : "warn"}">${escapeHTML(item.severity || "watch")}</span><br>${formatAnomalyValue(item.metric, item.value)}</div>
     </div>
+  `).join("");
+}
 
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-    <script>
-        // Command Palette
-        const cmdPalette = document.getElementById('cmdPalette');
-        const cmdInput = document.getElementById('cmdInput');
-        const searchTrigger = document.getElementById('searchTrigger');
+function renderTimelines(usage, summary) {
+  renderTimelineInto("timelineBars", "timelineStart", "timelineEnd", usage, summary);
+  renderTimelineInto("insightsTimelineBars", "insightsTimelineStart", "insightsTimelineEnd", usage, summary);
+  el("timelineTotal").textContent = fmtCurrency(summary.total_cost || 0);
+  el("insightsTotal").textContent = fmtCurrency(summary.total_cost || 0);
+}
 
-        // Open with Cmd+K or Ctrl+K
-        document.addEventListener('keydown', (e) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-                e.preventDefault();
-                cmdPalette.classList.add('active');
-                cmdInput.focus();
-            }
+function renderTimelineInto(barsId, startId, endId, usage, summary) {
+  const data = usage || [];
+  if (!data.length) {
+    el(barsId).innerHTML = `<div class="empty" style="width:100%"><strong>No timeline buckets</strong>Run a tracked API call or expand the timeframe.</div>`;
+    el(startId).textContent = "No data";
+    el(endId).textContent = "Now";
+    return;
+  }
+  const maxCost = Math.max(...data.map((item) => Number(item.cost || 0)), 0.000001);
+  el(barsId).innerHTML = data.map((item) => {
+    const height = Math.max(4, Math.round((Number(item.cost || 0) / maxCost) * 100));
+    const tip = `${shortTime(item.timestamp)} / ${item.calls} calls / ${fmtCurrency(item.cost)}`;
+    return `<div class="bar-wrap"><div class="bar" data-tip="${escapeHTML(tip)}" style="height:${height}%"></div></div>`;
+  }).join("");
+  el(startId).textContent = formatTime(data[0].timestamp);
+  el(endId).textContent = formatTime(data[data.length - 1].timestamp);
+}
 
-            if (e.key === 'Escape') {
-                cmdPalette.classList.remove('active');
-            }
-        });
+function renderProviders(providers) {
+  if (!providers.length) {
+    el("providersList").innerHTML = emptyBlock("No provider rows", "Captured calls will appear here grouped by vendor.");
+    return;
+  }
+  const maxCost = Math.max(...providers.map((item) => Number(item.cost || 0)), 0.000001);
+  el("providersList").innerHTML = providers.sort((a, b) => Number(b.cost || 0) - Number(a.cost || 0)).map((provider) => `
+    <div class="row"><div><div class="row-name">${escapeHTML(provider.provider || "unknown")}</div><div class="row-sub">${fmtNumber(provider.calls)} calls / ${fmtNumber(provider.tokens)} tokens / ${fmtMs(provider.avg_latency)}</div></div><div class="row-value">${fmtCurrency(provider.cost)}</div><div class="meter"><div class="meter-fill" style="width:${Math.max(4, Number(provider.cost || 0) / maxCost * 100)}%"></div></div></div>
+  `).join("");
+}
 
-        searchTrigger.addEventListener('click', () => {
-            cmdPalette.classList.add('active');
-            cmdInput.focus();
-        });
+function renderModels(models) {
+  if (!models.length) {
+    el("modelsList").innerHTML = emptyBlock("No model rows", "Model usage is created from persisted events.");
+    return;
+  }
+  el("modelsList").innerHTML = models.sort((a, b) => Number(b.calls || 0) - Number(a.calls || 0)).map((model) => `
+    <div class="row"><div><div class="row-name">${escapeHTML(model.model || "unknown model")}</div><div class="row-sub">${fmtNumber(model.tokens)} tokens</div></div><div class="row-value">${fmtNumber(model.calls)} calls<br>${fmtCurrency(model.cost)}</div></div>
+  `).join("");
+}
 
-        cmdPalette.addEventListener('click', (e) => {
-            if (e.target === cmdPalette) {
-                cmdPalette.classList.remove('active');
-            }
-        });
+function renderExpensive(calls) {
+  if (!calls.length) {
+    el("expensiveList").innerHTML = emptyBlock("No cost rows", "Highest-cost calls will appear after events are tracked.");
+    return;
+  }
+  el("expensiveList").innerHTML = calls.map((call) => `
+    <div class="row"><div><div class="row-name">${escapeHTML(call.model || "unknown model")}</div><div class="row-sub">${escapeHTML(call.provider || "unknown")} / ${fmtNumber(call.tokens)} tokens</div></div><div class="row-value">${fmtCurrency(call.cost)}<br>${fmtMs(call.latency)}</div></div>
+  `).join("");
+}
 
-        // Time Range Selector
-        document.querySelectorAll('.time-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                loadDashboardData(btn.dataset.range);
-            });
-        });
+function renderEvents(events) {
+  if (!events.length) {
+    el("eventsBody").innerHTML = `<tr><td colspan="7">${emptyBlock("No persisted requests", "Point the dashboard at the database used by your terminal run.")}</td></tr>`;
+    return;
+  }
+  el("eventsBody").innerHTML = events.map((event) => `
+    <tr><td class="mono">${escapeHTML(formatTime(event.timestamp))}</td><td>${escapeHTML(event.provider || "unknown")}</td><td>${escapeHTML(event.model || "unknown")}</td><td class="mono">${fmtNumber(event.total_tokens || 0)}</td><td class="mono">${fmtCurrency(event.cost || 0)}</td><td class="mono">${fmtMs(event.latency || 0)}</td><td><span class="status ${event.success ? "ok" : "err"}">${event.success ? "Success" : "Error"}</span></td></tr>
+  `).join("");
+}
 
-        // Load Dashboard Data
-        async function loadDashboardData(timeframe = '24h') {
-            try {
-                const response = await fetch(`/api/metrics/summary?timeframe=${timeframe}`);
-                const data = await response.json();
+function renderIntegrations(integrations, summary) {
+  if (!integrations) return;
+  const google = integrations.google || {};
+  const cli = integrations.cli || {};
+  const keys = integrations.provider_keys?.keys || [];
+  const googleStatus = el("googleStatus");
+  googleStatus.textContent = google.connected ? "Google connected" : google.configured ? "Local session" : "OAuth setup needed";
+  googleStatus.className = `status ${google.connected ? "ok" : google.configured ? "info" : "warn"}`;
+  el("googleAccountTitle").textContent = google.email || integrations.user?.email || "Dashboard account";
+  el("googleAccountCopy").textContent = google.connected ? "This dashboard session is backed by Google sign-in." : google.configured ? "Google OAuth is configured; this session is using local dashboard auth." : "Set Google OAuth environment variables to enable hosted sign-in.";
+  el("cliScopeTitle").textContent = `${cli.project_id || summary.project_id || "<project-id>"} / ${cli.environment || summary.environment || "production"}`;
+  el("cliScopeCopy").textContent = `Database: ${cli.database || summary.database || "default"}`;
+  el("cliCommands").innerHTML = (cli.commands || ["stacksense status --timeframe 24h"]).map((command) => `<code>${escapeHTML(command)}</code>`).join("");
+  renderProviderKeys(keys);
+}
 
-                document.getElementById('totalCost').textContent = `$${data.total_cost?.toFixed(2) || '0.00'}`;
-                document.getElementById('totalCalls').textContent = (data.total_calls || 0).toLocaleString();
-                document.getElementById('avgLatency').textContent = `${Math.round(data.avg_latency || 0)}ms`;
+function renderProviderKeys(keys) {
+  el("keyBadge").textContent = fmtNumber(keys.length || 0);
+  el("keyVaultTitle").textContent = keys.length ? `${fmtNumber(keys.length)} provider key${keys.length === 1 ? "" : "s"} connected` : "No provider keys saved";
+  el("keyVaultCopy").textContent = keys.length ? `${[...new Set(keys.map((key) => key.provider))].join(", ")} ready for dashboard workflows.` : "Add a provider key to attach credentials to this account.";
+  el("apiKeysList").innerHTML = keys.length ? keys.map((key) => `
+    <div class="key-row"><div><div class="row-name">${escapeHTML(key.label || key.provider)}</div><div class="row-sub">${escapeHTML(key.provider)} / ${escapeHTML(key.key_hint || "masked")} / updated ${formatTime(key.updated_at)}</div></div><button class="mini-btn ghost" type="button" data-key-id="${key.id}">Delete</button></div>
+  `).join("") : "";
+}
 
-                loadCharts(timeframe);
-            } catch (err) {
-                console.error('Error loading dashboard data:', err);
-            }
-        }
+function renderControlViews(summary, detailed, liveStats) {
+  const providers = detailed.providers || [];
+  const maxCalls = Math.max(...providers.map((item) => Number(item.calls || 0)), 1);
+  el("routingHeatmap").innerHTML = (providers.length ? providers : [{ provider:"openai", calls:0, avg_latency:0 }, { provider:"anthropic", calls:0, avg_latency:0 }, { provider:"google", calls:0, avg_latency:0 }, { provider:"bedrock", calls:0, avg_latency:0 }]).slice(0, 8).map((provider) => `
+    <div class="heat-cell"><div class="heat-label">${escapeHTML(provider.provider || "provider")}</div><div class="heat-value">${fmtNumber(provider.calls || 0)} calls</div><div class="row-sub">${fmtMs(provider.avg_latency || 0)} avg</div><div class="heat-bar"><div class="heat-fill" style="width:${Math.max(4, Number(provider.calls || 0) / maxCalls * 100)}%"></div></div></div>
+  `).join("");
+  el("optimizerInsights").innerHTML = [
+    ["Exact cache", "Hash lookup, TTL-based reuse, and savings tracked per cache hit.", "Cache"],
+    ["Semantic cache", "Similarity threshold, hit rate, and average similarity of reused prompts.", "Reuse"],
+    ["Compression", "Whitespace normalization, conversation pruning, and token savings.", "Save"],
+  ].map(([title, copy, value], index) => insightItem(index + 1, title, copy, value)).join("");
+  const spend = Number(summary.total_cost || 0);
+  el("securityInsights").innerHTML = [
+    insightItem(1, "Spend Guard", `Current selected-window spend is ${fmtCurrency(spend)}. Soft-limit behavior routes cheaper before blocking.`, "80/100"),
+    insightItem(2, "IP audit", "New IPs and velocity spikes are surfaced per key when audit rows are present.", "Audit"),
+    insightItem(3, "Provider keys", "Keys must never appear in logs; dashboard stores only encrypted records and masked hints.", "Hard"),
+  ].join("");
+  el("settingsInsights").innerHTML = [
+    insightItem(1, "Database", summary.database || "default", "Source"),
+    insightItem(2, "Project", summary.project_id || "All projects", "Scope"),
+    insightItem(3, "Environment", summary.environment || "All environments", "Scope"),
+  ].join("");
+}
 
-        // Load Charts
-        let chartInstances = {};
+function insightItem(index, title, copy, value) {
+  return `<div class="insight-item"><div class="insight-dot">${index}</div><div><div class="insight-title">${escapeHTML(title)}</div><div class="insight-copy">${escapeHTML(copy)}</div></div><div class="insight-value">${escapeHTML(value)}</div></div>`;
+}
 
-        async function loadCharts(timeframe) {
-            try {
-                // Fetch detailed metrics
-                const detailedResponse = await fetch(`/api/metrics/detailed?timeframe=${timeframe}`);
-                const detailedData = await detailedResponse.json();
+function formatAnomalyValue(metric, value) {
+  if (metric === "cost") return fmtCurrency(value || 0);
+  if (metric === "latency") return fmtMs(value || 0);
+  if (metric === "tokens") return `${fmtNumber(value || 0)} tokens`;
+  if (metric === "error_rate") return fmtPct(value || 0);
+  return fmtNumber(value || 0);
+}
 
-                // Fetch usage over time
-                const usageResponse = await fetch(`/api/metrics/usage-over-time?timeframe=${timeframe}`);
-                const usageData = await usageResponse.json();
+function emptyBlock(title, message) {
+  return `<div class="empty"><strong>${escapeHTML(title)}</strong>${escapeHTML(message)}</div>`;
+}
 
-                // Cost Chart
-                const costCtx = document.getElementById('costChart');
-                if (costCtx) {
-                    if (chartInstances.costChart) chartInstances.costChart.destroy();
-                    chartInstances.costChart = new Chart(costCtx, {
-                        type: 'line',
-                        data: {
-                            labels: usageData.map(d => new Date(d.timestamp).toLocaleTimeString()),
-                            datasets: [{
-                                label: 'Cost ($)',
-                                data: usageData.map(d => d.cost),
-                                borderColor: '#2563eb',
-                                backgroundColor: 'rgba(37, 99, 235, 0.1)',
-                                tension: 0.4,
-                                fill: true
-                            }]
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            plugins: {
-                                legend: { display: false }
-                            },
-                            scales: {
-                                y: { beginAtZero: true }
-                            }
-                        }
-                    });
-                }
+function selectedProvider() {
+  return el("providerSelect").value === "custom" ? el("customProviderInput").value.trim() : el("providerSelect").value;
+}
 
-                // Model Chart
-                const modelCtx = document.getElementById('modelChart');
-                if (modelCtx && detailedData.models) {
-                    if (chartInstances.modelChart) chartInstances.modelChart.destroy();
-                    chartInstances.modelChart = new Chart(modelCtx, {
-                        type: 'doughnut',
-                        data: {
-                            labels: detailedData.models.map(m => m.model),
-                            datasets: [{
-                                data: detailedData.models.map(m => m.calls),
-                                backgroundColor: ['#2563eb', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#06b6d4']
-                            }]
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            plugins: {
-                                legend: { position: 'bottom' }
-                            }
-                        }
-                    });
-                }
+function toggleCustomProvider() {
+  const isCustom = el("providerSelect").value === "custom";
+  el("customProviderRow").hidden = !isCustom;
+  if (isCustom) el("customProviderInput").focus();
+}
 
-                // Latency Chart
-                const latencyCtx = document.getElementById('latencyChart');
-                if (latencyCtx && detailedData.providers) {
-                    if (chartInstances.latencyChart) chartInstances.latencyChart.destroy();
-                    chartInstances.latencyChart = new Chart(latencyCtx, {
-                        type: 'bar',
-                        data: {
-                            labels: detailedData.providers.map(p => p.provider.toUpperCase()),
-                            datasets: [{
-                                label: 'Avg Latency (ms)',
-                                data: detailedData.providers.map(p => p.avg_latency),
-                                backgroundColor: '#8b5cf6'
-                            }]
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            plugins: {
-                                legend: { display: false }
-                            },
-                            scales: {
-                                y: { beginAtZero: true }
-                            }
-                        }
-                    });
-                }
+async function saveApiKey(event) {
+  event.preventDefault();
+  const message = el("keyFormMessage");
+  message.textContent = "Saving key...";
+  try {
+    await fetchJSON("/api/user/api-keys", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: selectedProvider(), label: el("labelInput").value.trim(), api_key: el("apiKeyInput").value.trim() }),
+    });
+    el("apiKeyInput").value = "";
+    message.textContent = "Provider key saved.";
+    await refreshIntegrations();
+  } catch (error) {
+    message.textContent = error.message;
+  }
+}
 
-                // Token Chart
-                const tokenCtx = document.getElementById('tokenChart');
-                if (tokenCtx && detailedData.providers) {
-                    if (chartInstances.tokenChart) chartInstances.tokenChart.destroy();
-                    chartInstances.tokenChart = new Chart(tokenCtx, {
-                        type: 'bar',
-                        data: {
-                            labels: detailedData.providers.map(p => p.provider.toUpperCase()),
-                            datasets: [{
-                                label: 'Total Tokens',
-                                data: detailedData.providers.map(p => p.tokens),
-                                backgroundColor: '#10b981'
-                            }]
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            plugins: {
-                                legend: { display: false }
-                            },
-                            scales: {
-                                y: { beginAtZero: true }
-                            }
-                        }
-                    });
-                }
-            } catch (err) {
-                console.error('Error loading charts:', err);
-            }
-        }
+async function deleteApiKey(keyId) {
+  const message = el("keyFormMessage");
+  message.textContent = "Deleting key...";
+  try {
+    await fetchJSON(`/api/user/api-keys/${keyId}`, { method: "DELETE" });
+    message.textContent = "Provider key deleted.";
+    await refreshIntegrations();
+  } catch (error) {
+    message.textContent = error.message;
+  }
+}
 
-        // Initial Load
-        loadDashboardData();
+async function refreshIntegrations() {
+  const [integrations, summary] = await Promise.all([
+    fetchJSON("/api/integrations/status"),
+    fetchJSON(`/api/metrics/summary?timeframe=${encodeURIComponent(state.timeframe)}`),
+  ]);
+  renderIntegrations(integrations, summary);
+}
 
-        // Auto-refresh every 30 seconds
-        setInterval(() => loadDashboardData(), 30000);
+function startLiveStream() {
+  if (state.liveSource) state.liveSource.close();
+  el("liveStatus").innerHTML = `<span class="pulse"></span>Connecting`;
+  state.liveSource = new EventSource(`/api/live/stream?timeframe=${encodeURIComponent(state.timeframe)}`);
+  state.liveSource.onopen = () => { el("liveStatus").innerHTML = `<span class="pulse on"></span>Connected`; };
+  state.liveSource.onmessage = (event) => {
+    try {
+      const payload = JSON.parse(event.data);
+      if (payload.error) throw new Error(payload.error);
+      renderLiveStats(payload);
+      renderAnomalies(payload.anomaly_detection);
+    } catch (error) {
+      el("liveStatus").innerHTML = `<span class="pulse"></span>${escapeHTML(error.message || "Stream error")}`;
+    }
+  };
+  state.liveSource.onerror = () => { el("liveStatus").innerHTML = `<span class="pulse"></span>Reconnecting`; };
+}
 
-        // Refresh Button
-        document.getElementById('refreshBtn').addEventListener('click', () => {
-            loadDashboardData();
-        });
-
-        // Load user info
-        async function loadUserInfo() {
-            try {
-                const response = await fetch('/api/me');
-                const data = await response.json();
-                if (data.user) {
-                    document.getElementById('userName').textContent = data.user.name || data.user.email;
-                }
-            } catch (err) {
-                console.error('Error loading user info:', err);
-            }
-        }
-
-        loadUserInfo();
-    </script>
+document.querySelectorAll("[data-view-link]").forEach((link) => {
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    setView(link.dataset.viewLink);
+  });
+});
+document.querySelectorAll("[data-open-view]").forEach((button) => button.addEventListener("click", () => setView(button.dataset.openView)));
+document.querySelectorAll(".time-btn").forEach((button) => {
+  button.addEventListener("click", () => {
+    document.querySelectorAll(".time-btn").forEach((item) => item.classList.remove("active"));
+    button.classList.add("active");
+    state.timeframe = button.dataset.timeframe;
+    loadDashboard();
+  });
+});
+window.addEventListener("popstate", () => {
+  const match = window.location.pathname.match(/^\/dashboard\/?([^/]+)?/);
+  setView(match && match[1] ? match[1] : "overview", false);
+});
+el("refreshBtn").addEventListener("click", loadDashboard);
+el("logoutBtn").addEventListener("click", async () => {
+  try { await fetch("/logout", { method: "POST" }); } finally { window.location.href = "/login"; }
+});
+el("providerSelect").addEventListener("change", toggleCustomProvider);
+el("apiKeyForm").addEventListener("submit", saveApiKey);
+el("refreshKeysBtn").addEventListener("click", refreshIntegrations);
+el("apiKeysList").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-key-id]");
+  if (button) deleteApiKey(Number(button.dataset.keyId));
+});
+window.addEventListener("beforeunload", () => { if (state.liveSource) state.liveSource.close(); });
+setView(state.view, false);
+loadDashboard();
+setInterval(loadDashboard, 60000);
+</script>
 </body>
 </html>

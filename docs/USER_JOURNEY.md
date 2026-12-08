@@ -429,7 +429,7 @@ ss.flush()  # Or context manager exit
            "events": [event1, event2, ...]
        }
        
-       POST https://api.stacksense.io/v1/events
+       POST https://stacksense.xyz/v1/events
        Headers: {
            "Authorization": "Bearer your_api_key",
            "Content-Type": "application/json"
@@ -521,7 +521,7 @@ ss.flush()  # Or context manager exit
 ┌─────────────────────────────────────────────────────────────┐
 │              FLUSH TO BACKEND API                            │
 │  1. Collect all in-memory events                            │
-│  2. POST to https://api.stacksense.io/v1/events              │
+│  2. POST to https://stacksense.xyz/v1/events              │
 │  3. Retry on failure (exponential backoff)                  │
 │  4. Clear memory after success                               │
 └─────────────────────────────────────────────────────────────┘

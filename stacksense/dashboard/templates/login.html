@@ -24,7 +24,7 @@
             <p class="login-kicker">StackSense Dashboard</p>
             <h1>Monitoring, now with user accounts.</h1>
             <p class="body-muted">
-                Sign in with Google to access your analytics dashboard and store provider API keys
+                Sign in to access your analytics dashboard and store provider API keys
                 per account.
             </p>
 
@@ -49,6 +49,23 @@
             </p>
             {% endif %}
 
+            {% if local_auth %}
+            <p class="alert info">
+                Local sign-in is enabled for this dashboard run.
+            </p>
+            <a class="dev-btn" href="/local/login">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"></path>
+                    <path d="M12 22V12"></path>
+                    <path d="m3 7 9 5 9-5"></path>
+                </svg>
+                Continue Locally
+            </a>
+            <p class="body-muted" style="margin-top: 12px; font-size: 0.82rem;">
+                Email: <code>local@stacksense.dev</code>
+            </p>
+            {% endif %}
+
             {% if google_ready %}
             <a class="google-btn" href="/auth/google">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -57,7 +74,7 @@
                 </svg>
                 Continue with Google
             </a>
-            {% elif not dev_mode %}
+            {% elif not dev_mode and not local_auth %}
             <p class="alert warning">
                 Google OAuth is not configured yet. Add client credentials and restart dashboard.
             </p>

@@ -2,16 +2,19 @@
 
 Get StackSense up and running in minutes!
 
-## Option 1: Local Installation (Development)
+## Option 1: Local Installation
 
 ```bash
-# Install StackSense
+# SDK and CLI
 pip install stacksense
+
+# SDK, CLI and the web dashboard
+pip install "stacksense[dashboard]"
 
 # Or install from source
 git clone https://github.com/Abdulkvng/stacksense.git
 cd stacksense
-pip install -e .
+pip install -e ".[dashboard]"
 ```
 
 **Usage:**
@@ -19,10 +22,20 @@ pip install -e .
 from stacksense import StackSense
 import openai
 
-ss = StackSense(api_key="your_key")
+ss = StackSense(project_id="my-app")
 client = ss.monitor(openai.OpenAI())
 # Use client normally - all calls are tracked!
 ```
+
+Events go to `stacksense.db` in the current directory by default. Set `STACKSENSE_DB_URL` to use another database.
+
+**Dashboard:**
+```bash
+# Run from the same directory, or pass --db-path / --db-url
+stacksense dashboard --port 5001
+```
+
+Open http://127.0.0.1:5001 and choose local sign-in. The dashboard UI ships inside the package, so no Node or repo checkout is needed. A source checkout serves `web/dist` instead when it has been built, and `STACKSENSE_WEB_DIST` points the dashboard at any other build.
 
 ## Option 2: Docker Compose (Recommended for Testing)
 

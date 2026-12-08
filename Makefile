@@ -1,4 +1,4 @@
-.PHONY: help check-python release-tools install dev-install enterprise-install test lint format build check-dist publish-test publish dashboard clean docker-build docker-up docker-down docker-logs
+.PHONY: help check-python release-tools install dev-install enterprise-install test lint format build check-install check-dist publish-test publish dashboard clean docker-build docker-up docker-down docker-logs
 
 PYTHON ?= $(shell ./scripts/resolve_python.sh)
 PIP := $(PYTHON) -m pip
@@ -43,8 +43,11 @@ format: check-python ## Format code
 	$(BLACK) stacksense/
 	$(ISORT) stacksense/
 
-build: check-python ## Build package
-	$(BUILD) --no-isolation
+build: check-python ## Build the web app and package it with the wheel and sdist
+	PYTHON=$(PYTHON) ./scripts/build_dist.sh dist
+
+check-install: ## Build, install into a fresh venv and smoke-test the CLI and dashboard
+	PYTHON=$(PYTHON) ./scripts/check_install.sh
 
 check-dist: check-python ## Validate built package metadata
 	$(TWINE) check dist/*
@@ -61,6 +64,7 @@ dashboard: check-python ## Run the StackSense dashboard
 clean: ## Clean build artifacts
 	rm -rf build/
 	rm -rf dist/
+	rm -rf stacksense/dashboard/webapp/
 	rm -rf *.egg-info
 	find . -type d -name __pycache__ -exec rm -r {} +
 	find . -type f -name "*.pyc" -delete

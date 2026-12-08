@@ -1,0 +1,16 @@
+.venv
+.git
+**/__pycache__
+*.db
+/dist
+/build
+stacksense.egg-info
+stacksense/dashboard/webapp
+web/node_modules
+tests
+docs
+benchmarks
+enterprise
+examples
+docker
+scripts

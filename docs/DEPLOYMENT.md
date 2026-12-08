@@ -6,9 +6,10 @@ This guide covers deploying StackSense to production, including containerization
 
 1. [Publishing to PyPI](#publishing-to-pypi)
 2. [Docker Deployment](#docker-deployment)
-3. [CI/CD Setup](#cicd-setup)
-4. [Production Best Practices](#production-best-practices)
-5. [Environment Configuration](#environment-configuration)
+3. [Vercel Deployment](#vercel-deployment)
+4. [CI/CD Setup](#cicd-setup)
+5. [Production Best Practices](#production-best-practices)
+6. [Environment Configuration](#environment-configuration)
 
 ## Publishing to PyPI
 
@@ -122,6 +123,14 @@ networks:
   app-network:
     driver: bridge
 ```
+
+## Vercel Deployment
+
+The Flask dashboard can deploy as a Vercel Python Function using the root `app.py` entrypoint.
+
+Use persistent Postgres for production dashboard data. SQLite is fine locally, but Vercel's writable filesystem is ephemeral and should not hold user accounts, encrypted provider keys, or event history.
+
+See [VERCEL.md](VERCEL.md) for the required environment variables, Google OAuth callback setup, and deployment commands.
 
 ## CI/CD Setup
 

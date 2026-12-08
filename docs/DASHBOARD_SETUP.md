@@ -2,9 +2,12 @@
 
 This dashboard now includes:
 - Google Sign-In authentication
+- Account + CLI integration status
 - Persistent user accounts in the database
 - Per-user encrypted API key storage
 - Usage analytics (calls, cost, latency, error rate)
+- Live stats via the dashboard event stream
+- Anomaly detection for cost, latency, token, and error spikes
 
 ## 1. Install dependencies
 
@@ -20,7 +23,7 @@ pip install -e ".[dashboard]"
 3. Enable the Google Identity / OAuth consent screen.
 4. Create an **OAuth 2.0 Client ID** (Web application).
 5. Add an authorized redirect URI:
-   - `http://127.0.0.1:5000/auth/google/callback`
+   - `http://127.0.0.1:5001/auth/google/callback`
 
 ## 3. Set environment variables
 
@@ -46,15 +49,30 @@ make dashboard
 ```
 
 Open:
-- `http://127.0.0.1:5000`
+- `http://127.0.0.1:5001`
 
 ## 5. First-time usage flow
 
 1. Click **Continue with Google**.
 2. On successful callback, StackSense creates/updates your user account in `users`.
-3. Open the **API Keys** tab.
-4. Add provider keys (OpenAI, Anthropic, ElevenLabs, Pinecone, or custom).
-5. Keys are encrypted before being written to `user_api_keys`.
+3. Open the dashboard **Account and CLI integration** panel.
+4. Use the generated terminal commands to bind your CLI to the same project/database scope.
+5. Add provider keys (OpenAI, Anthropic, ElevenLabs, Pinecone, or custom).
+6. Keys are encrypted before being written to `user_api_keys`.
+
+## CLI integration
+
+The dashboard renders scope-aware CLI commands, including:
+
+```bash
+export STACKSENSE_PROJECT_ID="your-project"
+export STACKSENSE_ENVIRONMENT="production"
+stacksense dashboard --db-path ./stacksense.db
+stacksense status --timeframe 24h --project-id your-project --environment production
+stacksense anomalies --timeframe 24h --project-id your-project --environment production
+```
+
+Use `stacksense anomalies` when you want the same anomaly detector from the dashboard in a terminal report.
 
 ## Database tables used
 
@@ -71,6 +89,7 @@ Auth:
 - `GET /auth/google/callback`
 - `POST /logout`
 - `GET /api/me`
+- `GET /api/integrations/status`
 
 User API keys:
 - `GET /api/user/api-keys`
@@ -82,7 +101,14 @@ Metrics/events (auth required):
 - `GET /api/metrics/summary?timeframe=24h`
 - `GET /api/metrics/cost-breakdown?timeframe=24h`
 - `GET /api/metrics/usage-over-time?timeframe=24h&interval=1h`
-- `GET /api/events/recent?limit=20`
+- `GET /api/metrics/anomalies?timeframe=24h`
+- `GET /api/events/recent?limit=20&timeframe=24h`
+
+Live monitoring:
+- `GET /api/live/stats?timeframe=24h`
+- `GET /api/live/stream?timeframe=24h`
+- `GET /api/live/alerts`
+- `DELETE /api/live/alerts`
 
 ## Troubleshooting
 
@@ -91,7 +117,7 @@ Metrics/events (auth required):
 
 - **OAuth redirect mismatch**
   - Ensure Google console redirect URI exactly matches:
-    - `http://127.0.0.1:5000/auth/google/callback`
+    - `http://127.0.0.1:5001/auth/google/callback`
 
 - **Encryption error**
   - Install dashboard extras: `pip install -e ".[dashboard]"`
