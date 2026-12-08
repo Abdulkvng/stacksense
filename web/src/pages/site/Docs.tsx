@@ -1,0 +1,147 @@
+import { CodeBlock } from "../../components/CodeBlock";
+import { PROVIDERS } from "../../lib/providers";
+
+const SECTIONS = [
+  { group: "Getting started", items: [["install", "Install"], ["quickstart", "Quickstart"], ["dashboard", "Run the dashboard"]] },
+  { group: "Tracking", items: [["providers", "Providers"], ["multi", "Multiple providers"], ["decorator", "Decorator"], ["middleware", "Middleware"], ["tags", "Tags"]] },
+  { group: "Cost control", items: [["savings", "Savings finder"], ["budgets", "Budgets and forecast"]] },
+  { group: "Operations", items: [["alerts", "Alerts"], ["export", "Export"], ["cli", "CLI"], ["config", "Configuration"]] },
+];
+
+// inApp renders the same docs inside the dashboard, so the sidebar stays on screen.
+export function Docs({ inApp = false }: { inApp?: boolean }) {
+  const Root = inApp ? "div" : "main";
+  return (
+    <Root className={inApp ? "docs docs-in-app" : "container docs"}>
+      <nav className="docs-nav">
+        {SECTIONS.map((section) => (
+          <div key={section.group}>
+            <div className="group label">{section.group}</div>
+            {section.items.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
+          </div>
+        ))}
+      </nav>
+
+      <article className="prose">
+        <h1>Documentation</h1>
+        <p>StackSense is a Python SDK that records the tokens, cost, latency and errors of every AI API call, plus a dashboard to explore them.</p>
+
+        <h2 id="install">Install</h2>
+        <p>Python 3.9 or newer. The dashboard extra adds the web server.</p>
+        <CodeBlock plain code={`pip install stacksense\npip install "stacksense[dashboard]"     # web dashboard\npip install "stacksense[postgresql]"    # PostgreSQL driver`} />
+
+        <h2 id="quickstart">Quickstart</h2>
+        <p>Wrap the client you already use. Calls go through unchanged and are recorded as they complete.</p>
+        <CodeBlock code={`from stacksense import StackSense
+import openai
+
+ss = StackSense()
+client = ss.monitor(openai.OpenAI())
+
+response = client.chat.completions.create(
+    model="gpt-4o",
+    messages=[{"role": "user", "content": "Hello!"}],
+)
+
+print(ss.get_metrics())
+# {'total_calls': 1, 'total_tokens': 28, 'total_cost': 0.0004, ...}`} />
+
+        <h2 id="dashboard">Run the dashboard</h2>
+        <p>The dashboard reads the same database the SDK writes to. Run it from the project that makes the calls:</p>
+        <CodeBlock plain code={`stacksense dashboard               # http://127.0.0.1:5001\nstacksense dashboard --port 8080 --db-url postgresql://user:pass@host/stacksense`} />
+        <p>On your own machine, local sign-in is enabled automatically. To let a team sign in with Google, set <code>STACKSENSE_GOOGLE_CLIENT_ID</code> and <code>STACKSENSE_GOOGLE_CLIENT_SECRET</code>.</p>
+
+        <h2 id="providers">Providers</h2>
+        <table>
+          <thead><tr><th>Provider</th><th>Covers</th></tr></thead>
+          <tbody>{PROVIDERS.map((p) => <tr key={p.name}><td>{p.name}</td><td>{p.models}</td></tr>)}</tbody>
+        </table>
+
+        <h2 id="multi">Multiple providers</h2>
+        <p>One <code>StackSense</code> instance can watch several clients and break spend down by provider.</p>
+        <CodeBlock code={`ss = StackSense()
+oai = ss.monitor(openai.OpenAI())
+claude = ss.monitor(anthropic.Anthropic())
+
+ss.get_cost_breakdown()
+# {'openai': 0.003, 'anthropic': 0.002}`} />
+
+        <h2 id="decorator">Decorator</h2>
+        <p>Track a function without wrapping a client. Works with <code>async</code> functions too.</p>
+        <CodeBlock code={`import stacksense
+
+@stacksense.track(provider="openai", model="gpt-4o")
+def generate(prompt):
+    return client.chat.completions.create(
+        model="gpt-4o",
+        messages=[{"role": "user", "content": prompt}],
+    )`} />
+
+        <h2 id="middleware">Middleware</h2>
+        <p>Attribute AI calls to the web request that made them.</p>
+        <CodeBlock title="FastAPI" code={`from stacksense.middleware import FastAPIMiddleware\n\napp.add_middleware(FastAPIMiddleware, stacksense=ss)`} />
+        <CodeBlock title="Flask" code={`from stacksense.middleware import FlaskMiddleware\n\nFlaskMiddleware(app, stacksense=ss)`} />
+        <CodeBlock title="Django settings.py" code={`MIDDLEWARE = [\n    ...,\n    "stacksense.middleware.DjangoMiddleware",\n]`} />
+
+        <h2 id="tags">Tags</h2>
+        <p>Attribute spend to a feature, route or customer. Every call tracked inside the block is stored with its tags; blocks nest and inner values win.</p>
+        <CodeBlock code={`import stacksense
+
+with stacksense.tags(feature="search", customer="acme"):
+    client.chat.completions.create(model="gpt-4o", messages=messages)`} />
+        <p>The <strong>Spend by tag</strong> panel on the Insights page groups cost, calls and errors by any tag key. Tags follow the current context, so they work across <code>async</code> code too.</p>
+
+        <h2 id="savings">Savings finder</h2>
+        <p>The Savings page takes each model you used, prices the same input and output tokens on a cheaper model from the same provider (for example <code>gpt-4o</code> to <code>gpt-4o-mini</code>, or <code>claude-sonnet-4</code> to <code>claude-3-5-haiku</code>) and scales the difference to a 30-day month.</p>
+        <p>It compares list prices only. It does not judge answer quality, so roll a swap out to part of your traffic first.</p>
+
+        <h2 id="budgets">Budgets and forecast</h2>
+        <p>A budget is a monthly limit for one project and environment, or for all of them. StackSense projects month-end spend as month-to-date spend plus the average daily spend of the last 7 days for each remaining day.</p>
+        <table>
+          <thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>On track</td><td>Below the warning threshold and not projected to exceed the limit</td></tr>
+            <tr><td>Near limit</td><td>Month-to-date spend passed the warning threshold (80% by default)</td></tr>
+            <tr><td>Will exceed</td><td>The projection is above the limit</td></tr>
+            <tr><td>Over budget</td><td>Month-to-date spend already reached the limit</td></tr>
+          </tbody>
+        </table>
+
+        <h2 id="alerts">Alerts</h2>
+        <CodeBlock code={`from stacksense.alerts import AlertManager, AlertRule
+
+alerts = AlertManager(tracker=ss.tracker)
+alerts.add_rule(AlertRule(name="Cost spike", metric="cost", threshold=5.0, window="1h"))
+alerts.add_webhook("https://hooks.slack.com/services/...")
+alerts.check()`} />
+
+        <h2 id="export">Export</h2>
+        <CodeBlock code={`from stacksense.exporters import Exporter
+
+exporter = Exporter(ss.tracker)
+exporter.to_csv("metrics.csv")
+exporter.to_json("metrics.json")`} />
+
+        <h2 id="cli">CLI</h2>
+        <CodeBlock plain code={`stacksense status --timeframe 24h          # metrics summary
+stacksense anomalies --timeframe 24h       # cost, latency and error spikes
+stacksense dashboard                       # web dashboard
+stacksense export csv -o out.csv
+stacksense db init                         # create tables`} />
+
+        <h2 id="config">Configuration</h2>
+        <p>Everything is read from environment variables. SQLite is used when no database URL is set.</p>
+        <table>
+          <thead><tr><th>Variable</th><th>Default</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>STACKSENSE_PROJECT_ID</code></td><td>default</td><td>Groups events by project</td></tr>
+            <tr><td><code>STACKSENSE_ENVIRONMENT</code></td><td>production</td><td>Separates staging from production</td></tr>
+            <tr><td><code>STACKSENSE_ENABLE_DB</code></td><td>true</td><td>Persist events to the database</td></tr>
+            <tr><td><code>STACKSENSE_DB_URL</code></td><td>local SQLite</td><td>PostgreSQL or SQLite URL</td></tr>
+            <tr><td><code>STACKSENSE_DEBUG</code></td><td>false</td><td>Log every tracked call</td></tr>
+          </tbody>
+        </table>
+      </article>
+    </Root>
+  );
+}
