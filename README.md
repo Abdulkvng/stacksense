@@ -1,23 +1,29 @@
 <p align="center">
-  <a href="https://github.com/Abdulkvng/stacksense">
-    <img src="https://raw.githubusercontent.com/Abdulkvng/stacksense/main/docs/assets/banner.svg" alt="StackSense — LLM cost monitoring and token usage tracking for Python" width="100%">
+  <a href="https://stacksense.xyz">
+    <img src="https://raw.githubusercontent.com/Abdulkvng/stacksense/main/docs/assets/banner.png" alt="StackSense: every LLM call costs something. See all of it." width="100%">
   </a>
 </p>
 
 <p align="center">
-  <strong>Monitor LLM costs, token usage, and latency across 13 AI providers — in two lines of Python.</strong>
+  <strong>Monitor LLM costs, token usage, and latency across 39 AI providers — in two lines of Python.</strong>
 </p>
 
 <p align="center">
-  <a href="https://pypi.org/project/stacksense/"><img src="https://img.shields.io/pypi/v/stacksense.svg?style=flat&labelColor=0a0a0a&color=6366f1" alt="PyPI"></a>
+  <a href="https://pypi.org/project/stacksense/"><img src="https://img.shields.io/pypi/v/stacksense.svg?style=flat&labelColor=111215&color=ff5638" alt="PyPI"></a>
   &nbsp;
-  <a href="https://pypi.org/project/stacksense/"><img src="https://img.shields.io/pypi/dm/stacksense?style=flat&labelColor=0a0a0a&color=6366f1" alt="Downloads"></a>
+  <a href="https://pypi.org/project/stacksense/"><img src="https://img.shields.io/pypi/dm/stacksense?style=flat&labelColor=111215&color=ff5638" alt="Downloads"></a>
   &nbsp;
-  <a href="https://github.com/Abdulkvng/stacksense/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat&labelColor=0a0a0a&color=6366f1" alt="License"></a>
+  <a href="https://github.com/Abdulkvng/stacksense/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat&labelColor=111215&color=ff5638" alt="License"></a>
   &nbsp;
-  <a href="https://pypi.org/project/stacksense/"><img src="https://img.shields.io/pypi/pyversions/stacksense?style=flat&labelColor=0a0a0a&color=6366f1" alt="Python"></a>
+  <a href="https://pypi.org/project/stacksense/"><img src="https://img.shields.io/pypi/pyversions/stacksense?style=flat&labelColor=111215&color=ff5638" alt="Python"></a>
   &nbsp;
-  <img src="https://komarev.com/ghpvc/?username=Abdulkvng&repo=stacksense&label=views&color=6366f1&style=flat" alt="Views">
+  <img src="https://komarev.com/ghpvc/?username=Abdulkvng&repo=stacksense&label=views&color=6fa8ff&style=flat" alt="Views">
+</p>
+
+<p align="center">
+  <a href="https://stacksense.xyz"><b>Website</b></a>&nbsp;&nbsp;&bull;&nbsp;&nbsp;
+  <a href="https://stacksense.xyz/docs"><b>Docs</b></a>&nbsp;&nbsp;&bull;&nbsp;&nbsp;
+  <a href="https://stacksense.xyz/login"><b>Dashboard</b></a>
 </p>
 
 <p align="center">
@@ -31,7 +37,7 @@
 
 <br>
 
-**StackSense** is a Python library for tracking LLM costs, token usage, and API latency across OpenAI, Anthropic, Gemini, Groq, and 9 more providers. It wraps your existing AI clients — no new infrastructure, no code changes to your business logic, no agents to run. Add one line, get full observability.
+**StackSense** is a Python library for tracking LLM costs, token usage, and API latency across OpenAI, Anthropic, Gemini, Groq, and 35 more providers. It wraps your existing AI clients — no new infrastructure, no code changes to your business logic, no agents to run. Add one line, get full observability.
 
 <br>
 
@@ -52,7 +58,8 @@ StackSense wraps your existing AI clients and tracks every call — tokens, late
 ## Quickstart
 
 ```bash
-pip install stacksense
+pip install stacksense                  # SDK and CLI
+pip install "stacksense[dashboard]"     # adds the web dashboard
 ```
 
 ```python
@@ -143,6 +150,19 @@ def generate(prompt):
 
 Works with `async` functions too.
 
+### Cost by Feature
+
+Tag calls to see spend per feature, route or customer in the dashboard:
+
+```python
+import stacksense
+
+with stacksense.tags(feature="search", customer="acme"):
+    client.chat.completions.create(model="gpt-4o", messages=[...])
+```
+
+The dashboard also prices your real token usage on cheaper models (**Savings**) and projects month-end spend against per-project budgets (**Budgets**).
+
 ### Alerts & Webhooks
 
 Get notified when costs spike.
@@ -231,7 +251,7 @@ MIDDLEWARE = [
 
 ```bash
 stacksense status              # View current metrics
-stacksense dashboard           # Launch web dashboard
+stacksense dashboard           # Launch web dashboard (needs stacksense[dashboard])
 stacksense export csv -o out.csv
 stacksense db init             # Initialize database
 ```
@@ -243,7 +263,7 @@ stacksense db init             # Initialize database
 SQLite by default — zero config. PostgreSQL for production:
 
 ```bash
-pip install stacksense[postgresql]
+pip install "stacksense[postgresql]"
 ```
 
 ```bash
@@ -278,6 +298,8 @@ cd stacksense
 pip install -e ".[dev]"
 pytest tests/ -v
 ```
+
+To build a release, run `make build`. It builds the React app in `web/`, copies it into `stacksense/dashboard/webapp/` so the wheel ships the dashboard UI, and writes the wheel and sdist to `dist/`. `make check-install` does the same build into a temp dir, installs it into a fresh venv and checks the CLI, event tracking and dashboard from outside the repo.
 
 PRs welcome. Please open an issue first for large changes.
 
