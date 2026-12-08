@@ -81,6 +81,16 @@ print(ss.get_metrics())
 
 That's it. No dashboards to configure. No agents to deploy. Just `monitor()` and go.
 
+### See it on stacksense.xyz
+
+Sign in at [stacksense.xyz](https://stacksense.xyz/login), create a key under **API keys**, and set it where your app runs. The code above stays the same:
+
+```bash
+export STACKSENSE_API_KEY=ss_live_...
+```
+
+Calls are sent to your account in the background, in batches. Prompts and responses are never sent. Prefer to keep everything on your own machine? Skip the key and run `stacksense dashboard`.
+
 <br>
 
 ## Supported Providers
@@ -272,6 +282,8 @@ STACKSENSE_ENABLE_DB=true
 STACKSENSE_DB_URL=postgresql://user:pass@host:5432/stacksense
 STACKSENSE_ENVIRONMENT=production
 STACKSENSE_DEBUG=false
+STACKSENSE_API_KEY=ss_live_...        # send to your stacksense.xyz account
+STACKSENSE_API_URL=https://...        # or to your own server's /v1
 ```
 
 <br>

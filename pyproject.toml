@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stacksense"
-version = "0.1.0"
+version = "0.2.0"
 description = "AI infrastructure monitoring for tracking usage, cost, and performance across OpenAI, Claude, ElevenLabs, Pinecone, and more. Supports SQLite (default) and PostgreSQL databases."
 readme = "README.md"
 requires-python = ">=3.9"

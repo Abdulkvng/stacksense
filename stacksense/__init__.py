@@ -5,7 +5,7 @@ Track usage, cost, and performance across AI APIs
 
 from typing import Any
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __author__ = "Abdulrahman Sadiq"
 __license__ = "MIT"
 

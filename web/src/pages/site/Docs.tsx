@@ -2,7 +2,7 @@ import { CodeBlock } from "../../components/CodeBlock";
 import { PROVIDERS } from "../../lib/providers";
 
 const SECTIONS = [
-  { group: "Getting started", items: [["install", "Install"], ["quickstart", "Quickstart"], ["dashboard", "Run the dashboard"]] },
+  { group: "Getting started", items: [["install", "Install"], ["quickstart", "Quickstart"], ["hosted", "Send to stacksense.xyz"], ["dashboard", "Run the dashboard"]] },
   { group: "Tracking", items: [["providers", "Providers"], ["multi", "Multiple providers"], ["decorator", "Decorator"], ["middleware", "Middleware"], ["tags", "Tags"]] },
   { group: "Cost control", items: [["savings", "Savings finder"], ["budgets", "Budgets and forecast"]] },
   { group: "Operations", items: [["alerts", "Alerts"], ["export", "Export"], ["cli", "CLI"], ["config", "Configuration"]] },
@@ -45,6 +45,12 @@ response = client.chat.completions.create(
 
 print(ss.get_metrics())
 # {'total_calls': 1, 'total_tokens': 28, 'total_cost': 0.0004, ...}`} />
+
+        <h2 id="hosted">Send to stacksense.xyz</h2>
+        <p>To see your calls on this site instead of a dashboard you run yourself, <a href="/login">sign in</a>, open <b>API keys</b> and create a StackSense key. Set it where your app runs:</p>
+        <CodeBlock plain code={`export STACKSENSE_API_KEY=ss_live_...`} />
+        <p>The quickstart code stays the same. With a key set, the SDK sends each call to your account in the background, in batches, and retries when the network is down. Your app never waits on it. Prompts and responses are never sent: only the provider, model, token counts, cost, latency, whether the call failed (with its error message) and any tags you set.</p>
+        <p>With a key and no <code>STACKSENSE_DB_URL</code>, nothing is written locally. Set both to keep a local copy too.</p>
 
         <h2 id="dashboard">Run the dashboard</h2>
         <p>The dashboard reads the same database the SDK writes to. Run it from the project that makes the calls:</p>
@@ -134,11 +140,14 @@ stacksense db init                         # create tables`} />
         <table>
           <thead><tr><th>Variable</th><th>Default</th><th>Purpose</th></tr></thead>
           <tbody>
+            <tr><td><code>STACKSENSE_API_KEY</code></td><td>none</td><td>Sends calls to your stacksense.xyz account</td></tr>
+            <tr><td><code>STACKSENSE_API_URL</code></td><td>https://stacksense.xyz/v1</td><td>Where a self-hosted server receives events</td></tr>
             <tr><td><code>STACKSENSE_PROJECT_ID</code></td><td>default</td><td>Groups events by project</td></tr>
             <tr><td><code>STACKSENSE_ENVIRONMENT</code></td><td>production</td><td>Separates staging from production</td></tr>
             <tr><td><code>STACKSENSE_ENABLE_DB</code></td><td>true</td><td>Persist events to the database</td></tr>
             <tr><td><code>STACKSENSE_DB_URL</code></td><td>local SQLite</td><td>PostgreSQL or SQLite URL</td></tr>
             <tr><td><code>STACKSENSE_DEBUG</code></td><td>false</td><td>Log every tracked call</td></tr>
+            <tr><td><code>STACKSENSE_AUTO_PRICES</code></td><td>true</td><td>Refresh model prices from stacksense.xyz once a day</td></tr>
           </tbody>
         </table>
       </article>
