@@ -6,7 +6,7 @@ public dashboard needs, without bundling private runtime control features.
 """
 
 from collections import defaultdict
-from datetime import datetime, UTC
+from datetime import datetime, timezone
 import threading
 import time
 from typing import Any, Dict, List, Optional
@@ -134,7 +134,7 @@ class LiveMonitor:
         system_health.labels(component=component).set(1 if healthy else 0)
         self._health_checks[component] = {
             "healthy": healthy,
-            "last_check": datetime.now(UTC).isoformat(),
+            "last_check": datetime.now(timezone.utc).isoformat(),
         }
 
     def _health_check_loop(self):
@@ -163,7 +163,7 @@ class LiveMonitor:
     def _add_alert(self, severity: str, message: str, **metadata):
         with self._lock:
             alert = {
-                "timestamp": datetime.now(UTC).isoformat(),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
                 "severity": severity,
                 "message": message,
                 "metadata": metadata,
@@ -193,7 +193,7 @@ class LiveMonitor:
 
     def get_metrics_dict(self) -> Dict[str, Any]:
         return {
-            "timestamp": datetime.now(UTC).isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
             "prometheus_available": PROMETHEUS_AVAILABLE,
             "alerts_count": len(self._alerts),
             "health_checks": self._health_checks,

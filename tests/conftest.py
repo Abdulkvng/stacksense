@@ -7,11 +7,25 @@ import os
 import tempfile
 from pathlib import Path
 
+# Tests price calls from the bundled catalog only: no network refresh, no user cache.
+os.environ["STACKSENSE_AUTO_PRICES"] = "false"
+os.environ["STACKSENSE_CACHE_DIR"] = tempfile.mkdtemp(prefix="stacksense-test-cache-")
+
 from stacksense.config.settings import Settings
 from stacksense.database.connection import DatabaseManager, reset_db_manager
 from stacksense.monitoring.tracker import MetricsTracker
 from stacksense.analytics.analyzer import Analytics
 from stacksense.core.client import StackSense
+from stacksense.api.sender import close_all
+
+
+@pytest.fixture(autouse=True)
+def _no_hosted_api(monkeypatch):
+    """Tests pass api_key="test_key"; point the background sender at a closed local port."""
+    monkeypatch.setenv("STACKSENSE_API_URL", "http://127.0.0.1:9/v1")
+    monkeypatch.delenv("STACKSENSE_HOSTED", raising=False)
+    yield
+    close_all()
 
 
 @pytest.fixture

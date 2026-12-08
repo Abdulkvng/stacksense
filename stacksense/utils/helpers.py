@@ -3,9 +3,112 @@ Helper utilities and functions
 """
 
 import time
+import inspect
 import functools
-import asyncio
 from typing import Any, Callable, Dict, Optional
+
+# Substrings that mark a method as an API call (chat.completions.create, embed, converse_stream...)
+API_METHOD_WORDS = (
+    "create",
+    "generate",
+    "complete",
+    "embed",
+    "query",
+    "search",
+    "insert",
+    "upsert",
+    "delete",
+    "send",
+    "invoke",
+    "run",
+    "execute",
+    "converse",
+)
+
+# Whole names that are API calls only when they are real functions or methods:
+# cohere/ollama client.chat(), writer client.chat.chat(), huggingface
+# chat_completion(), litellm.completion(), dashscope Generation.call().
+# OpenAI's client.chat is a resource object, not a method, so it is not wrapped.
+API_METHOD_NAMES = {"chat", "chat_completion", "text_generation", "completion", "call"}
+
+# (input field, output field) pairs used by provider responses.
+TOKEN_FIELDS = (
+    ("prompt_tokens", "completion_tokens"),  # OpenAI and OpenAI-compatible
+    ("input_tokens", "output_tokens"),  # Anthropic, OpenAI Responses, Cohere, Qwen
+    ("prompt_token_count", "candidates_token_count"),  # Gemini
+    ("inputTokens", "outputTokens"),  # Bedrock Converse
+    ("input_token_count", "output_token_count"),  # Replicate metrics
+    ("prompt_eval_count", "eval_count"),  # Ollama
+)
+
+# Where the usage numbers live, tried in order. () is the response itself.
+USAGE_PATHS = (
+    ("usage",),
+    ("usage_metadata",),
+    ("meta", "tokens"),
+    ("meta", "billed_units"),
+    ("usage", "tokens"),
+    ("usage", "billed_units"),
+    ("metrics",),
+    (),
+)
+
+
+def _field(obj: Any, name: str) -> Any:
+    """Read a field from a dict or an object."""
+    if isinstance(obj, dict):
+        return obj.get(name)
+    return getattr(obj, name, None)
+
+
+def _count(obj: Any, name: str) -> Optional[int]:
+    """Read a token count, ignoring anything that is not a real int (e.g. mocks, None)."""
+    value = _field(obj, name)
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    return None
+
+
+def extract_usage(response: Any) -> Optional[Dict[str, int]]:
+    """Pull {"input": n, "output": n} out of any provider's response or stream chunk."""
+    if response is None:
+        return None
+
+    for path in USAGE_PATHS:
+        container = response
+        for name in path:
+            container = _field(container, name)
+            if container is None:
+                break
+        if container is None:
+            continue
+
+        for input_name, output_name in TOKEN_FIELDS:
+            input_tokens = _count(container, input_name)
+            output_tokens = _count(container, output_name)
+            if input_tokens is not None or output_tokens is not None:
+                return {"input": input_tokens or 0, "output": output_tokens or 0}
+
+    # Bedrock invoke_model only reports usage in response headers.
+    headers = _field(_field(response, "ResponseMetadata"), "HTTPHeaders")
+    if isinstance(headers, dict) and "x-amzn-bedrock-input-token-count" in headers:
+        return {
+            "input": int(headers["x-amzn-bedrock-input-token-count"]),
+            "output": int(headers.get("x-amzn-bedrock-output-token-count", 0)),
+        }
+
+    # Embedding APIs (Voyage, OpenAI-compatible embeddings) may only give a total.
+    for container in (_field(response, "usage"), response):
+        total = _count(container, "total_tokens") if container is not None else None
+        if total is not None:
+            return {"input": total, "output": 0}
+
+    return None
+
+
+def model_from_kwargs(kwargs: Dict[str, Any]) -> str:
+    """Model name from call kwargs: model (most SDKs), modelId (boto3 Bedrock), model_id."""
+    return kwargs.get("model") or kwargs.get("modelId") or kwargs.get("model_id") or "unknown"
 
 
 class ClientProxy:
@@ -30,20 +133,15 @@ class ClientProxy:
         """Proxy attribute access to wrapped client."""
         attr = getattr(self._client, name)
 
-        # If it's a callable, check if we should wrap it
         if callable(attr):
-            # For OpenAI: chat.completions.create pattern
-            # We need to return a proxy that continues wrapping
-            if not self._is_api_method(name):
-                # Return another proxy to continue the chain
-                return ClientProxy(attr, self._tracker, self._provider)
-            else:
-                # This is the final API method, wrap it
+            # The final API method (e.g. create in chat.completions.create): wrap it
+            if self._is_api_method(name) or (name in API_METHOD_NAMES and inspect.isroutine(attr)):
                 return self._wrap_method(attr, name)
+            # Otherwise keep proxying down the chain
+            return type(self)(attr, self._tracker, self._provider)
 
-        # If it's not callable, check if it's an object we should proxy
-        if hasattr(attr, "__dict__") or hasattr(attr, "__call__"):
-            return ClientProxy(attr, self._tracker, self._provider)
+        if hasattr(attr, "__dict__"):
+            return type(self)(attr, self._tracker, self._provider)
 
         return attr
 
@@ -62,23 +160,8 @@ class ClientProxy:
 
     def _is_api_method(self, name: str) -> bool:
         """Check if method name suggests an API call."""
-        api_methods = [
-            "create",
-            "generate",
-            "complete",
-            "embed",
-            "query",
-            "search",
-            "insert",
-            "upsert",
-            "delete",
-            "send",
-            "invoke",
-            "run",
-            "execute",
-        ]
         name_lower = name.lower()
-        return any(method in name_lower for method in api_methods)
+        return any(word in name_lower for word in API_METHOD_WORDS)
 
     def _wrap_method(self, method: Callable, method_name: str) -> Callable:
         """Wrap a method to track metrics."""
@@ -89,7 +172,7 @@ class ClientProxy:
             success = True
             error = None
             tokens = None
-            model = kwargs.get("model", "unknown")
+            model = model_from_kwargs(kwargs)
 
             try:
                 # Make the actual API call
@@ -127,101 +210,16 @@ class ClientProxy:
         return wrapper
 
     def _extract_tokens(self, response: Any, provider: str) -> Optional[Dict[str, int]]:
-        """Extract token usage from API response."""
+        """Extract usage from an API response."""
         try:
-            if provider == "openai":
-                if hasattr(response, "usage"):
-                    return {
-                        "input": response.usage.prompt_tokens,
-                        "output": response.usage.completion_tokens,
-                    }
-
-            elif provider == "anthropic":
-                if hasattr(response, "usage"):
-                    return {
-                        "input": response.usage.input_tokens,
-                        "output": response.usage.output_tokens,
-                    }
-
-            elif provider == "google":
-                if hasattr(response, "usage_metadata"):
-                    return {
-                        "input": getattr(response.usage_metadata, "prompt_token_count", 0),
-                        "output": getattr(response.usage_metadata, "candidates_token_count", 0),
-                    }
-
-            elif provider == "mistral":
-                if hasattr(response, "usage"):
-                    return {
-                        "input": response.usage.prompt_tokens,
-                        "output": response.usage.completion_tokens,
-                    }
-
-            elif provider == "cohere":
-                if hasattr(response, "meta") and hasattr(response.meta, "tokens"):
-                    return {
-                        "input": getattr(response.meta.tokens, "input_tokens", 0),
-                        "output": getattr(response.meta.tokens, "output_tokens", 0),
-                    }
-
-            elif provider == "deepseek":
-                if hasattr(response, "usage"):
-                    return {
-                        "input": response.usage.prompt_tokens,
-                        "output": response.usage.completion_tokens,
-                    }
-
-            elif provider == "ai21":
-                if hasattr(response, "usage"):
-                    return {
-                        "input": getattr(response.usage, "prompt_tokens", 0),
-                        "output": getattr(response.usage, "completion_tokens", 0),
-                    }
-
-            elif provider == "together":
-                if hasattr(response, "usage"):
-                    return {
-                        "input": getattr(response.usage, "prompt_tokens", 0),
-                        "output": getattr(response.usage, "completion_tokens", 0),
-                    }
-
-            elif provider == "groq":
-                if hasattr(response, "usage"):
-                    return {
-                        "input": response.usage.prompt_tokens,
-                        "output": response.usage.completion_tokens,
-                    }
-
-            elif provider == "perplexity":
-                if hasattr(response, "usage"):
-                    return {
-                        "input": response.usage.prompt_tokens,
-                        "output": response.usage.completion_tokens,
-                    }
-
-            elif provider == "replicate":
-                if hasattr(response, "metrics") and hasattr(response.metrics, "input_token_count"):
-                    return {
-                        "input": response.metrics.input_token_count,
-                        "output": getattr(response.metrics, "output_token_count", 0),
-                    }
-                if hasattr(response, "usage"):
-                    return {
-                        "input": getattr(response.usage, "input_tokens", 0),
-                        "output": getattr(response.usage, "output_tokens", 0),
-                    }
-
-            elif provider == "elevenlabs":
-                if hasattr(response, "character_count"):
-                    return {"characters": response.character_count}
-
-            elif provider == "pinecone":
+            if provider == "elevenlabs":
+                characters = _count(response, "character_count")
+                return {"characters": characters} if characters is not None else None
+            if provider == "pinecone":
                 return {"queries": 1}
-
+            return extract_usage(response)
         except Exception:
-            pass
-
-        return None
+            return None
 
     def _handle_stream(
         self, response_generator: Any, start_time: float, model: str, method_name: str
@@ -249,66 +247,40 @@ class ClientProxy:
             )
 
     def _extract_stream_tokens(self, chunks: list, provider: str) -> Optional[Dict[str, int]]:
-        """Extract or estimate tokens from streaming chunks."""
+        """Extract tokens from streaming chunks, or estimate one token per chunk."""
         if not chunks:
             return {"input": 0, "output": 0}
 
-        if provider == "openai":
-            last_chunk = chunks[-1]
-            if hasattr(last_chunk, "usage") and last_chunk.usage:
-                return {
-                    "input": getattr(last_chunk.usage, "prompt_tokens", 0),
-                    "output": getattr(last_chunk.usage, "completion_tokens", 0),
-                }
-            return {"input": 0, "output": len(chunks)}
-
-        elif provider == "anthropic":
+        try:
+            # Anthropic splits usage: input on message_start, output on message_delta.
             input_tokens = 0
             output_tokens = 0
             for chunk in chunks:
-                if hasattr(chunk, "type"):
-                    if (
-                        chunk.type == "message_start"
-                        and hasattr(chunk, "message")
-                        and hasattr(chunk.message, "usage")
-                    ):
-                        input_tokens += getattr(chunk.message.usage, "input_tokens", 0)
-                    elif chunk.type == "message_delta" and hasattr(chunk, "usage"):
-                        output_tokens += getattr(chunk.usage, "output_tokens", 0)
-            if input_tokens > 0 or output_tokens > 0:
+                chunk_type = _field(chunk, "type")
+                if chunk_type == "message_start":
+                    input_tokens += (
+                        _count(_field(_field(chunk, "message"), "usage"), "input_tokens") or 0
+                    )
+                elif chunk_type == "message_delta":
+                    output_tokens += _count(_field(chunk, "usage"), "output_tokens") or 0
+            if input_tokens or output_tokens:
                 return {"input": input_tokens, "output": output_tokens}
-            return {"input": 0, "output": len(chunks)}
 
-        elif provider in ("groq", "together", "perplexity", "ai21"):
-            last_chunk = chunks[-1]
-            if hasattr(last_chunk, "usage") and last_chunk.usage:
-                return {
-                    "input": getattr(last_chunk.usage, "prompt_tokens", 0),
-                    "output": getattr(last_chunk.usage, "completion_tokens", 0),
-                }
-            return {"input": 0, "output": len(chunks)}
+            # Everyone else reports usage on the last chunk (or near it): latest one wins.
+            for chunk in reversed(chunks):
+                usage = extract_usage(chunk)
+                if usage:
+                    return usage
+        except Exception:
+            pass
 
-        return None
+        return {"input": 0, "output": len(chunks)}
 
 
 class AsyncClientProxy(ClientProxy):
     """
     Async proxy wrapper for AI API clients to enable automatic tracking.
     """
-
-    def __getattr__(self, name: str) -> Any:
-        attr = getattr(self._client, name)
-
-        if callable(attr):
-            if not self._is_api_method(name):
-                return AsyncClientProxy(attr, self._tracker, self._provider)
-            else:
-                return self._wrap_method(attr, name)
-
-        if hasattr(attr, "__dict__") or hasattr(attr, "__call__"):
-            return AsyncClientProxy(attr, self._tracker, self._provider)
-
-        return attr
 
     def _wrap_method(self, method: Callable, method_name: str) -> Callable:
         """Wrap an async method to track metrics."""
@@ -319,7 +291,7 @@ class AsyncClientProxy(ClientProxy):
             success = True
             error = None
             tokens = None
-            model = kwargs.get("model", "unknown")
+            model = model_from_kwargs(kwargs)
 
             try:
                 result = await method(*args, **kwargs)

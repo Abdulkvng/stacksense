@@ -3,7 +3,7 @@ Comprehensive tests for OpenAI integration with StackSense
 """
 
 import pytest
-from unittest.mock import Mock, MagicMock
+from unittest.mock import Mock
 from stacksense.core.client import StackSense
 from stacksense.monitoring.tracker import MetricsTracker
 
@@ -47,7 +47,7 @@ class MockChatCompletion:
         self.usage = MockUsage(
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
-            total_tokens=prompt_tokens + completion_tokens
+            total_tokens=prompt_tokens + completion_tokens,
         )
 
 
@@ -98,7 +98,7 @@ class MockCompletions:
         return MockChatCompletion(
             content="This is a test response from the OpenAI API.",
             prompt_tokens=prompt_tokens,
-            completion_tokens=completion_tokens
+            completion_tokens=completion_tokens,
         )
 
 
@@ -122,10 +122,7 @@ class MockOpenAIEmbeddings:
 
         prompt_tokens = max(10, len(total_text) // 4)
 
-        return MockEmbeddingResponse(
-            num_embeddings=num_embeddings,
-            prompt_tokens=prompt_tokens
-        )
+        return MockEmbeddingResponse(num_embeddings=num_embeddings, prompt_tokens=prompt_tokens)
 
 
 class MockOpenAIClient:
@@ -157,8 +154,8 @@ def test_openai_chat_completion_tracking(stacksense_client):
         model="gpt-4",
         messages=[
             {"role": "system", "content": "You are a helpful assistant."},
-            {"role": "user", "content": "Hello, how are you?"}
-        ]
+            {"role": "user", "content": "Hello, how are you?"},
+        ],
     )
 
     # Verify response
@@ -184,9 +181,10 @@ def test_openai_gpt35_turbo(stacksense_client):
     monitored_client = stacksense_client.monitor(mock_client, provider="openai")
 
     response = monitored_client.chat.completions.create(
-        model="gpt-3.5-turbo",
-        messages=[{"role": "user", "content": "Test"}]
+        model="gpt-3.5-turbo", messages=[{"role": "user", "content": "Test"}]
     )
+
+    assert response is not None
 
     events = stacksense_client.tracker.get_events()
     assert len(events) >= 1
@@ -204,8 +202,7 @@ def test_openai_multiple_completions(stacksense_client):
     num_calls = 5
     for i in range(num_calls):
         monitored_client.chat.completions.create(
-            model="gpt-4",
-            messages=[{"role": "user", "content": f"Message {i}"}]
+            model="gpt-4", messages=[{"role": "user", "content": f"Message {i}"}]
         )
 
     # Verify all calls tracked
@@ -225,8 +222,7 @@ def test_openai_embeddings_tracking(stacksense_client):
 
     # Create embeddings
     response = monitored_client.embeddings.create(
-        input="This is a test string to embed",
-        model="text-embedding-3-small"
+        input="This is a test string to embed", model="text-embedding-3-small"
     )
 
     # Verify response
@@ -255,10 +251,9 @@ def test_openai_batch_embeddings(stacksense_client):
         "Third text to embed",
     ]
 
-    response = monitored_client.embeddings.create(
-        input=texts,
-        model="text-embedding-3-small"
-    )
+    response = monitored_client.embeddings.create(input=texts, model="text-embedding-3-small")
+
+    assert response is not None
 
     # Verify tracking
     events = stacksense_client.tracker.get_events()
@@ -279,7 +274,7 @@ def test_openai_cost_calculation_gpt4(settings, temp_db):
         model="gpt-4",
         tokens={"input": 1000, "output": 500},
         latency=1000.0,
-        success=True
+        success=True,
     )
 
     metrics = tracker.get_metrics()
@@ -298,13 +293,64 @@ def test_openai_cost_calculation_gpt35(settings, temp_db):
         model="gpt-3.5-turbo",
         tokens={"input": 1000, "output": 500},
         latency=500.0,
-        success=True
+        success=True,
     )
 
     metrics = tracker.get_metrics()
     # Expected: (1000/1M * $0.5) + (500/1M * $1.5) = $0.0005 + $0.00075 = $0.00125
     expected_cost = 0.00125
     assert abs(metrics["total_cost"] - expected_cost) < 0.0001
+
+
+def test_openai_cost_calculation_gpt55(settings, temp_db):
+    """Test cost calculation for GPT-5.5."""
+    tracker = MetricsTracker(settings=settings, db_manager=temp_db)
+
+    tracker.track_call(
+        provider="openai",
+        model="gpt-5.5",
+        tokens={"input": 16, "output": 20},
+        latency=500.0,
+        success=True,
+    )
+
+    metrics = tracker.get_metrics()
+    expected_cost = (16 / 1_000_000 * 5.0) + (20 / 1_000_000 * 30.0)
+    assert abs(metrics["total_cost"] - expected_cost) < 0.000001
+
+
+def test_openai_cost_calculation_gpt55_hyphen_alias(settings, temp_db):
+    """Test cost calculation for GPT-5.5 when a caller uses hyphenated spelling."""
+    tracker = MetricsTracker(settings=settings, db_manager=temp_db)
+
+    tracker.track_call(
+        provider="openai",
+        model="gpt-5-5",
+        tokens={"input": 16, "output": 20},
+        latency=500.0,
+        success=True,
+    )
+
+    metrics = tracker.get_metrics()
+    expected_cost = (16 / 1_000_000 * 5.0) + (20 / 1_000_000 * 30.0)
+    assert abs(metrics["total_cost"] - expected_cost) < 0.000001
+
+
+def test_openai_model_pricing_prefers_longest_match(settings, temp_db):
+    """Test that mini model names do not match their larger parent model first."""
+    tracker = MetricsTracker(settings=settings, db_manager=temp_db)
+
+    tracker.track_call(
+        provider="openai",
+        model="gpt-4o-mini-2024-07-18",
+        tokens={"input": 17, "output": 17},
+        latency=500.0,
+        success=True,
+    )
+
+    metrics = tracker.get_metrics()
+    expected_cost = (17 / 1_000_000 * 0.15) + (17 / 1_000_000 * 0.60)
+    assert abs(metrics["total_cost"] - expected_cost) < 0.000001
 
 
 def test_openai_error_tracking(stacksense_client):
@@ -324,8 +370,7 @@ def test_openai_error_tracking(stacksense_client):
     # Attempt call that will fail
     with pytest.raises(Exception, match="Rate limit exceeded"):
         monitored_client.chat.completions.create(
-            model="gpt-4",
-            messages=[{"role": "user", "content": "test"}]
+            model="gpt-4", messages=[{"role": "user", "content": "test"}]
         )
 
     # Verify error tracked
@@ -347,8 +392,7 @@ def test_openai_latency_tracking(stacksense_client):
     monitored_client = stacksense_client.monitor(mock_client, provider="openai")
 
     monitored_client.chat.completions.create(
-        model="gpt-4",
-        messages=[{"role": "user", "content": "test"}]
+        model="gpt-4", messages=[{"role": "user", "content": "test"}]
     )
 
     events = stacksense_client.tracker.get_events()
@@ -370,11 +414,10 @@ def test_openai_long_conversation(stacksense_client):
     long_message = "This is a very long message. " * 100
 
     response = monitored_client.chat.completions.create(
-        model="gpt-4",
-        messages=[
-            {"role": "user", "content": long_message}
-        ]
+        model="gpt-4", messages=[{"role": "user", "content": long_message}]
     )
+
+    assert response is not None
 
     events = stacksense_client.tracker.get_events()
     event = events[-1]
@@ -388,11 +431,7 @@ def test_openai_with_database_persistence(settings, temp_db):
     """Test OpenAI events persisted to database."""
     from stacksense.database.models import Event as EventModel
 
-    client = StackSense(
-        api_key="test_key",
-        project_id="test_project",
-        environment="test"
-    )
+    client = StackSense(api_key="test_key", project_id="test_project", environment="test")
     client.db_manager = temp_db
     client.tracker.db_manager = temp_db
 
@@ -400,15 +439,12 @@ def test_openai_with_database_persistence(settings, temp_db):
     monitored_client = client.monitor(mock_client, provider="openai")
 
     monitored_client.chat.completions.create(
-        model="gpt-4",
-        messages=[{"role": "user", "content": "test"}]
+        model="gpt-4", messages=[{"role": "user", "content": "test"}]
     )
 
     # Verify in database
     with temp_db.get_session() as session:
-        events = session.query(EventModel).filter(
-            EventModel.provider == "openai"
-        ).all()
+        events = session.query(EventModel).filter(EventModel.provider == "openai").all()
 
         assert len(events) >= 0
         if events:
@@ -425,8 +461,7 @@ def test_openai_analytics_integration(stacksense_client):
     # Generate activity
     for i in range(10):
         monitored_client.chat.completions.create(
-            model="gpt-4",
-            messages=[{"role": "user", "content": f"Message {i}"}]
+            model="gpt-4", messages=[{"role": "user", "content": f"Message {i}"}]
         )
 
     metrics = stacksense_client.get_metrics()
@@ -445,10 +480,10 @@ def test_openai_streaming_response(stacksense_client):
 
     # Regular completion (streaming would be similar)
     response = monitored_client.chat.completions.create(
-        model="gpt-4",
-        messages=[{"role": "user", "content": "test"}],
-        stream=False
+        model="gpt-4", messages=[{"role": "user", "content": "test"}], stream=False
     )
+
+    assert response is not None
 
     events = stacksense_client.tracker.get_events()
     assert len(events) >= 1
@@ -465,9 +500,11 @@ def test_openai_system_messages(stacksense_client):
             {"role": "system", "content": "You are a helpful coding assistant."},
             {"role": "user", "content": "Write a Python function."},
             {"role": "assistant", "content": "Here's a function..."},
-            {"role": "user", "content": "Can you improve it?"}
-        ]
+            {"role": "user", "content": "Can you improve it?"},
+        ],
     )
+
+    assert response is not None
 
     events = stacksense_client.tracker.get_events()
     assert len(events) >= 1
@@ -477,11 +514,14 @@ def test_openai_system_messages(stacksense_client):
     assert event["tokens"]["input"] > 0
 
 
-@pytest.mark.parametrize("model,input_tokens,output_tokens", [
-    ("gpt-4", 1000, 500),
-    ("gpt-4-turbo", 1000, 500),
-    ("gpt-3.5-turbo", 1000, 500),
-])
+@pytest.mark.parametrize(
+    "model,input_tokens,output_tokens",
+    [
+        ("gpt-4", 1000, 500),
+        ("gpt-4-turbo", 1000, 500),
+        ("gpt-3.5-turbo", 1000, 500),
+    ],
+)
 def test_openai_different_models(settings, temp_db, model, input_tokens, output_tokens):
     """Test cost calculation for different OpenAI models."""
     tracker = MetricsTracker(settings=settings, db_manager=temp_db)
@@ -491,7 +531,7 @@ def test_openai_different_models(settings, temp_db, model, input_tokens, output_
         model=model,
         tokens={"input": input_tokens, "output": output_tokens},
         latency=100.0,
-        success=True
+        success=True,
     )
 
     metrics = tracker.get_metrics()
@@ -508,11 +548,7 @@ def test_openai_zero_tokens(stacksense_client):
     mock_client.__class__.__module__ = "openai.resources"
 
     # Mock response with zero tokens
-    mock_response = MockChatCompletion(
-        content="",
-        prompt_tokens=0,
-        completion_tokens=0
-    )
+    mock_response = MockChatCompletion(content="", prompt_tokens=0, completion_tokens=0)
 
     mock_chat = Mock()
     mock_completions = Mock()
@@ -523,9 +559,10 @@ def test_openai_zero_tokens(stacksense_client):
     monitored_client = stacksense_client.monitor(mock_client, provider="openai")
 
     response = monitored_client.chat.completions.create(
-        model="gpt-4",
-        messages=[{"role": "user", "content": ""}]
+        model="gpt-4", messages=[{"role": "user", "content": ""}]
     )
+
+    assert response is not None
 
     events = stacksense_client.tracker.get_events()
     event = events[-1]
@@ -544,8 +581,7 @@ def test_openai_concurrent_requests_simulation(stacksense_client):
     responses = []
     for i in range(20):
         response = monitored_client.chat.completions.create(
-            model="gpt-4",
-            messages=[{"role": "user", "content": f"Request {i}"}]
+            model="gpt-4", messages=[{"role": "user", "content": f"Request {i}"}]
         )
         responses.append(response)
 

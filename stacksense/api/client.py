@@ -2,6 +2,8 @@
 API client for communicating with StackSense backend
 """
 
+import json
+
 import requests
 from typing import Dict, Any, List, Optional
 from requests.adapters import HTTPAdapter
@@ -28,6 +30,8 @@ class APIClient:
 
         # Setup session with retries
         self.session = self._create_session()
+        # Event batches are retried by EventSender, so this session never retries on its own.
+        self._events_session = requests.Session()
 
     def _create_session(self) -> requests.Session:
         """Create requests session with retry logic."""
@@ -68,25 +72,42 @@ class APIClient:
         """
         if not events:
             return True
+        return 200 <= self.post_events(events) < 300
 
+    def post_events(self, events: List[Dict[str, Any]], timeout: float = 10) -> int:
+        """
+        POST one batch to {base_url}/events, once and without retries.
+
+        The body is {"project_id", "environment", "events": [...]}, where each event is
+        a dict built by MetricsTracker. Retrying is left to the caller (EventSender).
+
+        Returns:
+            HTTP status code, or 0 if the request never got a response
+        """
+        url = f"{self.base_url}/events"
+        payload = {
+            "project_id": self.settings.project_id,
+            "environment": self.settings.environment,
+            "events": events,
+        }
         try:
-            url = f"{self.base_url}/events"
-            payload = {
-                "project_id": self.settings.project_id,
-                "environment": self.settings.environment,
-                "events": events,
-            }
-
-            response = self.session.post(url, json=payload, headers=self._get_headers(), timeout=10)
-
-            response.raise_for_status()
-
-            self.logger.debug(f"Sent {len(events)} events to API")
-            return True
-
+            # default=str keeps one odd metadata value (a datetime, a Decimal) from failing the batch.
+            body = json.dumps(payload, default=str)
+            response = self._events_session.post(
+                url, data=body, headers=self._get_headers(), timeout=timeout
+            )
         except requests.exceptions.RequestException as e:
-            self.logger.error(f"Failed to send events: {e}")
-            return False
+            self.logger.warning(f"Failed to send {len(events)} events: {e}")
+            return 0
+
+        if response.ok:
+            self.logger.debug(f"Sent {len(events)} events to API")
+        else:
+            self.logger.warning(
+                f"StackSense API rejected {len(events)} events: "
+                f"{response.status_code} {response.text[:200]}"
+            )
+        return response.status_code
 
     def get_metrics(self, timeframe: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """

@@ -6,6 +6,13 @@ import os
 from typing import Optional
 from dataclasses import dataclass, field
 
+# Hosted StackSense. Self-hosters point the SDK elsewhere with STACKSENSE_API_URL.
+DEFAULT_API_URL = "https://stacksense.xyz/v1"
+
+
+def _api_url_from_env() -> str:
+    return (os.getenv("STACKSENSE_API_URL") or DEFAULT_API_URL).rstrip("/")
+
 
 @dataclass
 class Settings:
@@ -18,15 +25,15 @@ class Settings:
     project_id: Optional[str] = field(
         default_factory=lambda: os.getenv("STACKSENSE_PROJECT_ID", "default")
     )
-    api_base_url: str = "https://api.stacksense.io/v1"
+    api_base_url: str = field(default_factory=_api_url_from_env)
 
     # Environment
     environment: str = "production"
 
     # Tracking Configuration
     auto_track: bool = True
-    batch_size: int = 100
-    flush_interval: int = 60  # seconds
+    batch_size: int = 100  # events per request to the hosted API
+    flush_interval: float = 5.0  # seconds between background sends
 
     # Feature Flags
     enable_cost_tracking: bool = True
@@ -71,6 +78,7 @@ class Settings:
         """
         return cls(
             api_key=os.getenv("STACKSENSE_API_KEY"),
+            api_base_url=_api_url_from_env(),
             project_id=os.getenv("STACKSENSE_PROJECT_ID", "default"),
             environment=os.getenv("STACKSENSE_ENVIRONMENT", "production"),
             debug=os.getenv("STACKSENSE_DEBUG", "false").lower() == "true",

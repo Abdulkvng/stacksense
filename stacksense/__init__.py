@@ -15,6 +15,7 @@ __all__ = [
     "Analytics",
     "Settings",
     "track",
+    "tags",
 ]
 
 
@@ -39,4 +40,8 @@ def __getattr__(name: str) -> Any:
         from stacksense.decorators import track
 
         return track
+    if name == "tags":
+        from stacksense.tagging import tags
+
+        return tags
     raise AttributeError(f"module 'stacksense' has no attribute {name!r}")

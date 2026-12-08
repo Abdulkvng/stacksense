@@ -3,14 +3,94 @@ Main StackSense client for monitoring AI infrastructure
 """
 
 import os
+import types
 from typing import Any, Optional, Dict, List
 from datetime import datetime
+from urllib.parse import urlparse
 
 from stacksense.monitoring.tracker import MetricsTracker
 from stacksense.analytics.analyzer import Analytics
 from stacksense.config.settings import Settings
 from stacksense.logger.logger import get_logger
 from stacksense.api.client import APIClient
+
+# SDK package (or package prefix) -> provider. Matched against the client's
+# module as a whole package name, so "langchain_openai" never matches "openai".
+# More specific prefixes come first: "openai.lib.azure" before "openai".
+MODULE_PROVIDERS = {
+    "openai.lib.azure": "azure",
+    "openai": "openai",
+    "anthropic": "anthropic",
+    "google.generativeai": "google",
+    "google.genai": "google",
+    "google.cloud.aiplatform": "google",
+    "vertexai": "google",
+    "mistralai": "mistral",
+    "cohere": "cohere",
+    "deepseek": "deepseek",
+    "ai21": "ai21",
+    "together": "together",
+    "groq": "groq",
+    "perplexity": "perplexity",
+    "replicate": "replicate",
+    "elevenlabs": "elevenlabs",
+    "pinecone": "pinecone",
+    "fireworks": "fireworks",
+    "cerebras": "cerebras",
+    "sambanova": "sambanova",
+    "ollama": "ollama",
+    "litellm": "litellm",
+    "huggingface_hub": "huggingface",
+    "voyageai": "voyage",
+    "xai_sdk": "xai",
+    "zhipuai": "zhipu",
+    "zai": "zhipu",
+    "dashscope": "qwen",
+    "writerai": "writer",
+}
+
+# API host (or a parent domain of it) -> provider, for OpenAI- and
+# Anthropic-compatible endpoints called through those SDKs with a base_url.
+HOST_PROVIDERS = {
+    "api.openai.com": "openai",
+    "openai.azure.com": "azure",
+    "cognitiveservices.azure.com": "azure",
+    "services.ai.azure.com": "azure",
+    "x.ai": "xai",
+    "deepseek.com": "deepseek",
+    "groq.com": "groq",
+    "openrouter.ai": "openrouter",
+    "together.xyz": "together",
+    "together.ai": "together",
+    "fireworks.ai": "fireworks",
+    "moonshot.ai": "moonshot",
+    "moonshot.cn": "moonshot",
+    "aliyuncs.com": "qwen",
+    "bigmodel.cn": "zhipu",
+    "z.ai": "zhipu",
+    "cerebras.ai": "cerebras",
+    "sambanova.ai": "sambanova",
+    "mistral.ai": "mistral",
+    "googleapis.com": "google",
+    "perplexity.ai": "perplexity",
+    "deepinfra.com": "deepinfra",
+    "novita.ai": "novita",
+    "hyperbolic.xyz": "hyperbolic",
+    "nebius.com": "nebius",
+    "minimax.io": "minimax",
+    "minimaxi.com": "minimax",
+    "lambda.ai": "lambda",
+    "integrate.api.nvidia.com": "nvidia_nim",
+    "baseten.co": "baseten",
+    "siliconflow.cn": "siliconflow",
+    "siliconflow.com": "siliconflow",
+    "ai-gateway.vercel.sh": "vercel_ai_gateway",
+    "gateway.ai.cloudflare.com": "cloudflare",
+    "api.cloudflare.com": "cloudflare",
+}
+
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "::1"}
+OLLAMA_PORT = 11434
 
 
 class StackSense:
@@ -42,7 +122,7 @@ class StackSense:
         """
         self.settings = Settings(
             api_key=api_key or os.getenv("STACKSENSE_API_KEY"),
-            project_id=project_id or os.getenv("STACKSENSE_PROJECT_ID"),
+            project_id=project_id or os.getenv("STACKSENSE_PROJECT_ID", "default"),
             environment=environment,
             auto_track=auto_track,
             debug=debug,
@@ -50,9 +130,15 @@ class StackSense:
 
         self.logger = get_logger(__name__, debug=debug)
 
-        # Initialize database if enabled
+        # Initialize database if enabled. With an API key and no database chosen,
+        # events only go to the hosted API instead of a ./stacksense.db file.
+        from stacksense.database.connection import database_configured
+
+        send_only = bool(self.settings.api_key) and not database_configured(
+            self.settings.database_url
+        )
         self.db_manager = None
-        if self.settings.enable_database:
+        if self.settings.enable_database and not send_only:
             try:
                 from stacksense.database.connection import get_db_manager
 
@@ -98,31 +184,27 @@ class StackSense:
         return wrapped_client
 
     def _detect_provider(self, client: Any) -> str:
-        """Auto-detect the provider from the client type."""
-        client_type = type(client).__module__
+        """Auto-detect the provider from the client's SDK and, for
+        OpenAI/Anthropic-compatible clients, the API host it points at."""
+        module = _client_module(client)
 
-        provider_map = {
-            "openai": "openai",
-            "anthropic": "anthropic",
-            "google.generativeai": "google",
-            "google.genai": "google",
-            "mistralai": "mistral",
-            "cohere": "cohere",
-            "deepseek": "deepseek",
-            "ai21": "ai21",
-            "together": "together",
-            "groq": "groq",
-            "perplexity": "perplexity",
-            "replicate": "replicate",
-            "elevenlabs": "elevenlabs",
-            "pinecone": "pinecone",
-        }
+        # boto3 clients are all botocore.client; the service says which one.
+        if module.startswith("botocore"):
+            service_model = getattr(getattr(client, "meta", None), "service_model", None)
+            if getattr(service_model, "service_name", None) == "bedrock-runtime":
+                return "bedrock"
+            return "unknown"
 
-        for key, provider in provider_map.items():
-            if key in client_type:
-                return provider
+        provider = "unknown"
+        for package, name in MODULE_PROVIDERS.items():
+            if module == package or module.startswith(package + "."):
+                provider = name
+                break
 
-        return "unknown"
+        if provider in ("openai", "anthropic"):
+            provider = _provider_from_base_url(getattr(client, "base_url", None)) or provider
+
+        return provider
 
     def _wrap_client(self, client: Any, provider: str) -> Any:
         """Wrap client with monitoring proxy."""
@@ -192,6 +274,10 @@ class StackSense:
         """Flush any pending metrics to the API."""
         self.tracker.flush()
 
+    def close(self) -> None:
+        """Send anything still queued and stop the background sender."""
+        self.tracker.close()
+
     def __enter__(self):
         """Context manager entry."""
         return self
@@ -200,3 +286,38 @@ class StackSense:
         """Context manager exit - flush metrics."""
         self.flush()
         return False
+
+
+def _client_module(client: Any) -> str:
+    """Module name that identifies the SDK. Modules and classes passed in
+    directly (litellm, dashscope.Generation) name themselves."""
+    if isinstance(client, types.ModuleType):
+        return client.__name__
+    if isinstance(client, type):
+        return client.__module__
+    return type(client).__module__
+
+
+def _provider_from_base_url(base_url: Any) -> Optional[str]:
+    """Map a client's base_url to a provider, or None if the host is not known."""
+    if not base_url:
+        return None
+    try:
+        parsed = urlparse(str(base_url))
+        host = (parsed.hostname or "").lower()
+        port = parsed.port
+    except ValueError:
+        return None
+    if not host:
+        return None
+
+    if host in LOCAL_HOSTS:
+        return "ollama" if port == OLLAMA_PORT else "local"
+
+    # Try the host, then each parent domain: api.groq.com, groq.com, com.
+    labels = host.split(".")
+    for i in range(len(labels)):
+        provider = HOST_PROVIDERS.get(".".join(labels[i:]))
+        if provider:
+            return provider
+    return None
