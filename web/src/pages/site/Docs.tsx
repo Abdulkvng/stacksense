@@ -119,7 +119,7 @@ with stacksense.tags(feature="search", customer="acme"):
         <p>It compares list prices only. It does not judge answer quality, so roll a swap out to part of your traffic first.</p>
 
         <h2 id="budgets">Budgets and forecast</h2>
-        <p>A budget is a monthly limit for one project and environment, or for all of them. StackSense projects month-end spend as month-to-date spend plus the average daily spend of the last 7 days for each remaining day.</p>
+        <p>A budget is a monthly limit for one project and environment, or for all of them. It can alert you in Slack, block calls or switch them to a cheaper model. StackSense projects month-end spend as month-to-date spend plus the average daily spend of the last 7 days for each remaining day.</p>
         <table>
           <thead><tr><th>Status</th><th>Meaning</th></tr></thead>
           <tbody>
@@ -129,6 +129,25 @@ with stacksense.tags(feature="search", customer="acme"):
             <tr><td>Over budget</td><td>Month-to-date spend already reached the limit</td></tr>
           </tbody>
         </table>
+
+        <h3>Slack alerts</h3>
+        <p>Save a Slack incoming webhook on the Budgets page. Each budget then posts once when month-to-date spend reaches its warning threshold and once when it passes the limit, every month. The webhook URL is stored encrypted and never shown again.</p>
+
+        <h3>Block or switch models over the limit</h3>
+        <p>Each budget has an action for when it is over its limit: <strong>Only alert</strong> (the default), <strong>Block calls</strong>, or <strong>Switch to a cheaper model</strong>. Blocking and switching happen in the SDK, so they need the hosted dashboard and an API key.</p>
+        <CodeBlock code={`from stacksense import BudgetExceededError, StackSense
+import openai
+
+# STACKSENSE_API_KEY is set, as in the hosted setup above.
+ss = StackSense(project_id="search-api", environment="production")
+client = ss.monitor(openai.OpenAI())
+
+try:
+    client.chat.completions.create(model="gpt-4o", messages=messages)
+except BudgetExceededError as error:
+    # A budget covering search-api is over its limit and set to block.
+    print(error)`} />
+        <p>A switch only applies when the new model belongs to the same provider as the call, so a <code>gpt-4o-mini</code> fallback never reaches Anthropic. The SDK checks budget state in the background about once a minute and never makes a call wait for it. If StackSense can't be reached for five minutes, calls go through. Treat this as a guard against runaway spend, not a to-the-cent hard cap.</p>
 
         <h2 id="alerts">Alerts</h2>
         <CodeBlock code={`from stacksense.alerts import AlertManager, AlertRule

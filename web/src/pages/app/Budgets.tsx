@@ -226,7 +226,7 @@ function SlackAlerts() {
   };
 
   return (
-    <div className="card panel">
+    <div className="card panel" style={{ marginTop: 16 }}>
       <div className="panel-head">
         <h3>Slack alerts</h3>
         <span className="hint">Each budget posts once when it reaches its warn % and once when it goes over, every month.</span>
