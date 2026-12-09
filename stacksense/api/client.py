@@ -109,6 +109,33 @@ class APIClient:
             )
         return response.status_code
 
+    def get_budgets(self, timeout: float = 5) -> Optional[Dict[str, Any]]:
+        """
+        GET {base_url}/budgets: this project's budgets that block or downgrade calls.
+
+        Sends only the project and environment names. Once, without retries.
+
+        Returns:
+            {"budgets": [...]}, or None if the request failed
+        """
+        try:
+            response = self._events_session.get(
+                f"{self.base_url}/budgets",
+                params={
+                    "project_id": self.settings.project_id,
+                    "environment": self.settings.environment,
+                },
+                headers=self._get_headers(),
+                timeout=timeout,
+            )
+            if not response.ok:
+                self.logger.debug(f"Budget state request answered {response.status_code}")
+                return None
+            return response.json()
+        except (requests.exceptions.RequestException, ValueError) as e:
+            self.logger.debug(f"Failed to read budget state: {e}")
+            return None
+
     def get_metrics(self, timeframe: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """
         Fetch metrics from the API.

@@ -16,6 +16,7 @@ __all__ = [
     "Settings",
     "track",
     "tags",
+    "BudgetExceededError",
 ]
 
 
@@ -44,4 +45,8 @@ def __getattr__(name: str) -> Any:
         from stacksense.tagging import tags
 
         return tags
+    if name == "BudgetExceededError":
+        from stacksense.api.budgets import BudgetExceededError
+
+        return BudgetExceededError
     raise AttributeError(f"module 'stacksense' has no attribute {name!r}")

@@ -22,8 +22,12 @@ DATABASE_URL_ENV_VARS = (
 )
 
 # Columns added after the first release. create_all never alters an existing table,
-# so these are added on startup: (table, column, SQL type).
-ADDED_COLUMNS = (("events", "owner_id", "INTEGER"),)
+# so these are added on startup: (table, column, SQL type, indexed).
+ADDED_COLUMNS = (
+    ("events", "owner_id", "INTEGER", True),
+    ("spend_budgets", "action", "VARCHAR(16)", False),
+    ("spend_budgets", "downgrade_model", "VARCHAR(255)", False),
+)
 
 
 def database_configured(database_url: Optional[str] = None) -> bool:
@@ -141,7 +145,7 @@ class DatabaseManager:
         """Bring tables created by an older release up to date. Safe to run on every start."""
         inspector = inspect(self.engine)
         tables = set(inspector.get_table_names())
-        for table, column, sql_type in ADDED_COLUMNS:
+        for table, column, sql_type, indexed in ADDED_COLUMNS:
             if table not in tables:
                 continue
             existing = {col["name"] for col in inspector.get_columns(table)}
@@ -153,10 +157,11 @@ class DatabaseManager:
                         text(f"ALTER TABLE {table} ADD COLUMN {if_missing}{column} {sql_type}")
                     )
                     self.logger.info(f"Added column {table}.{column}")
-                # Same name create_all gives an index=True column.
-                conn.execute(
-                    text(f"CREATE INDEX IF NOT EXISTS ix_{table}_{column} ON {table} ({column})")
-                )
+                if indexed:
+                    # Same name create_all gives an index=True column.
+                    conn.execute(
+                        text(f"CREATE INDEX IF NOT EXISTS ix_{table}_{column} ON {table} ({column})")
+                    )
 
     def drop_tables(self) -> None:
         """Drop all database tables."""

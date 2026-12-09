@@ -21,6 +21,23 @@ from stacksense.dashboard.controls import budget_events
 from stacksense.database.models import BudgetAlert, Event, SpendBudget
 
 MAX_TAG_EVENTS = 50_000
+BUDGET_ACTIONS = ("alert", "block", "downgrade")
+
+
+def _budget_action(payload, action="alert", model=None):
+    """
+    Read action and downgrade_model from a request, falling back to the current values.
+
+    Returns (action, downgrade_model, error).
+    """
+    action = str(payload.get("action") or action).strip()
+    if "downgrade_model" in payload:
+        model = str(payload.get("downgrade_model") or "").strip()[:255] or None
+    if action not in BUDGET_ACTIONS:
+        return None, None, "Action must be alert, block or downgrade"
+    if action == "downgrade" and not model:
+        return None, None, "Pick the model to switch to"
+    return action, model, None
 
 
 def register_product_routes(
@@ -132,6 +149,9 @@ def register_product_routes(
             return jsonify({"error": "Monthly limit must be greater than zero"}), 400
         if not 1 <= threshold <= 100:
             return jsonify({"error": "Alert threshold must be between 1 and 100"}), 400
+        action, downgrade_model, error = _budget_action(payload)
+        if error:
+            return jsonify({"error": error}), 400
 
         with db_manager.get_session() as session_db:
             user = current_user(session_db)
@@ -149,10 +169,36 @@ def register_product_routes(
                 environment=str(payload.get("environment") or "").strip()[:50] or None,
                 monthly_limit=limit,
                 alert_threshold_pct=threshold,
+                action=action,
+                downgrade_model=downgrade_model,
             )
             session_db.add(budget)
             session_db.flush()
             return jsonify(_budget_payload(session_db, budget, datetime.utcnow())), 201
+
+    @app.route("/api/budgets/<int:budget_id>", methods=["PATCH"])
+    @login_required
+    def update_budget(budget_id: int):
+        """Change what happens once a budget is over its limit."""
+        payload = request.get_json(silent=True) or {}
+        with db_manager.get_session() as session_db:
+            user = current_user(session_db)
+            budget = (
+                session_db.query(SpendBudget)
+                .filter(SpendBudget.id == budget_id, SpendBudget.user_id == user.id)
+                .one_or_none()
+            )
+            if not budget:
+                return jsonify({"error": "Budget not found"}), 404
+            action, downgrade_model, error = _budget_action(
+                payload, budget.action or "alert", budget.downgrade_model
+            )
+            if error:
+                return jsonify({"error": error}), 400
+            budget.action = action
+            budget.downgrade_model = downgrade_model
+            session_db.flush()
+            return jsonify(_budget_payload(session_db, budget, datetime.utcnow()))
 
     @app.route("/api/budgets/<int:budget_id>", methods=["DELETE"])
     @login_required

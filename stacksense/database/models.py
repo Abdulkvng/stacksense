@@ -269,6 +269,10 @@ class SpendBudget(Base):
     environment = Column(String(50), nullable=True)  # None covers every environment
     monthly_limit = Column(Float, nullable=False)
     alert_threshold_pct = Column(Integer, default=80, nullable=False)
+    # What the SDK does once the limit is passed: alert (nothing), block or downgrade.
+    # Nullable because the column is added to existing tables; None means alert.
+    action = Column(String(16), default="alert", nullable=True)
+    downgrade_model = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     def to_dict(self) -> Dict[str, Any]:
@@ -280,6 +284,8 @@ class SpendBudget(Base):
             "environment": self.environment,
             "monthly_limit": self.monthly_limit,
             "alert_threshold_pct": self.alert_threshold_pct,
+            "action": self.action or "alert",
+            "downgrade_model": self.downgrade_model,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
 

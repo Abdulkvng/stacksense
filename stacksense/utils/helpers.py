@@ -116,7 +116,7 @@ class ClientProxy:
     Proxy wrapper for AI API clients to enable automatic tracking.
     """
 
-    def __init__(self, client: Any, tracker: Any, provider: str):
+    def __init__(self, client: Any, tracker: Any, provider: str, guard: Any = None):
         """
         Initialize client proxy.
 
@@ -124,10 +124,12 @@ class ClientProxy:
             client: Original API client
             tracker: MetricsTracker instance
             provider: Provider name
+            guard: Optional BudgetGuard that can block a call or swap its model
         """
         self._client = client
         self._tracker = tracker
         self._provider = provider
+        self._guard = guard
 
     def __getattr__(self, name: str) -> Any:
         """Proxy attribute access to wrapped client."""
@@ -138,10 +140,10 @@ class ClientProxy:
             if self._is_api_method(name) or (name in API_METHOD_NAMES and inspect.isroutine(attr)):
                 return self._wrap_method(attr, name)
             # Otherwise keep proxying down the chain
-            return type(self)(attr, self._tracker, self._provider)
+            return type(self)(attr, self._tracker, self._provider, self._guard)
 
         if hasattr(attr, "__dict__"):
-            return type(self)(attr, self._tracker, self._provider)
+            return type(self)(attr, self._tracker, self._provider, self._guard)
 
         return attr
 
@@ -168,6 +170,8 @@ class ClientProxy:
 
         @functools.wraps(method)
         def wrapper(*args, **kwargs):
+            if self._guard is not None:
+                kwargs = self._guard.apply(self._provider, kwargs)
             start_time = time.time()
             success = True
             error = None
@@ -287,6 +291,8 @@ class AsyncClientProxy(ClientProxy):
 
         @functools.wraps(method)
         async def wrapper(*args, **kwargs):
+            if self._guard is not None:
+                kwargs = self._guard.apply(self._provider, kwargs)
             start_time = time.time()
             success = True
             error = None

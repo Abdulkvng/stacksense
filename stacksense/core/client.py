@@ -157,6 +157,13 @@ class StackSense:
         self.analytics = Analytics(tracker=self.tracker, db_manager=self.db_manager)
         self.api_client = APIClient(settings=self.settings)
 
+        # With an API key, budgets set to block or downgrade in the dashboard apply here.
+        self.budget_guard = None
+        if self.settings.api_key:
+            from stacksense.api.budgets import BudgetGuard
+
+            self.budget_guard = BudgetGuard(self.api_client, debug=debug)
+
         self._monitored_clients: List[Any] = []
 
         self.logger.info(f"StackSense initialized for project: {self.settings.project_id}")
@@ -176,6 +183,10 @@ class StackSense:
             provider = self._detect_provider(client)
 
         self.logger.info(f"Monitoring {provider} client")
+
+        # Fetch budget state now so it's usually there before the first call.
+        if self.budget_guard:
+            self.budget_guard.refresh()
 
         # Wrap the client with our monitoring proxy
         wrapped_client = self._wrap_client(client, provider)
@@ -211,9 +222,9 @@ class StackSense:
         from stacksense.utils.helpers import ClientProxy, AsyncClientProxy
 
         if "Async" in type(client).__name__:
-            return AsyncClientProxy(client, self.tracker, provider)
+            return AsyncClientProxy(client, self.tracker, provider, self.budget_guard)
 
-        return ClientProxy(client, self.tracker, provider)
+        return ClientProxy(client, self.tracker, provider, self.budget_guard)
 
     def track_event(
         self, event_type: str, provider: str, metadata: Optional[Dict[str, Any]] = None

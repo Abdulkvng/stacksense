@@ -88,6 +88,10 @@ def alert_text(budget, level: str, spent: float, now: datetime, link: Optional[s
             f"of its {limit} monthly limit."
         )
     lines = [head, f"Spent in {now.strftime('%B %Y')} so far: {_money(spent)}."]
+    if level == "over" and budget.action == "block":
+        lines.append("SDK calls in this scope are now blocked until the month ends or the budget changes.")
+    elif level == "over" and budget.action == "downgrade":
+        lines.append(f"SDK calls in this scope now use {budget.downgrade_model} where that provider offers it.")
     if link:
         lines.append(f"<{link}|Open budgets>")
     return "\n".join(lines)

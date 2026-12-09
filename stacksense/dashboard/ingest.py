@@ -8,7 +8,8 @@ from datetime import datetime, timezone
 
 from flask import Flask, jsonify, request, send_file
 
-from stacksense.database.models import Event, IngestKey, User
+from stacksense.dashboard.controls import check_budget_alerts, month_to_date
+from stacksense.database.models import Event, IngestKey, SpendBudget, User
 from stacksense.pricing import BUNDLED_PATH
 
 KEY_PREFIX = "ss_live_"
@@ -95,7 +96,21 @@ def event_from_payload(item, project_id, environment, owner_id) -> Event:
     )
 
 
-def register_ingest_routes(app: Flask, db_manager, login_required, current_user, after_ingest=None):
+def _key_record(session_db, key):
+    """The active ingest key record for a key, or None."""
+    return (
+        session_db.query(IngestKey)
+        .join(User, User.id == IngestKey.user_id)
+        .filter(
+            IngestKey.key_hash == hash_ingest_key(key),
+            IngestKey.revoked_at.is_(None),
+            User.is_active.is_(True),
+        )
+        .one_or_none()
+    )
+
+
+def register_ingest_routes(app: Flask, db_manager, login_required, current_user, owner_scope_for):
     """
     Add ingest key management for signed-in users and the key-authenticated /v1 API.
 
@@ -104,7 +119,8 @@ def register_ingest_routes(app: Flask, db_manager, login_required, current_user,
         db_manager: DatabaseManager for keys and events
         login_required: Decorator that rejects signed-out requests
         current_user: Callable(session_db) -> signed-in User or None
-        after_ingest: Optional callable(user_id) run once a batch is stored
+        owner_scope_for: Callable(user_id) -> callable(query) limiting an Event query
+            to what that user's budgets count
     """
 
     @app.route("/api/ingest-keys", methods=["GET"])
@@ -195,16 +211,7 @@ def register_ingest_routes(app: Flask, db_manager, login_required, current_user,
             return jsonify({"error": f"At most {MAX_BATCH_EVENTS} events per request"}), 413
 
         with db_manager.get_session() as session_db:
-            record = (
-                session_db.query(IngestKey)
-                .join(User, User.id == IngestKey.user_id)
-                .filter(
-                    IngestKey.key_hash == hash_ingest_key(key),
-                    IngestKey.revoked_at.is_(None),
-                    User.is_active.is_(True),
-                )
-                .one_or_none()
-            )
+            record = _key_record(session_db, key)
             if not record:
                 return jsonify({"error": "Invalid or revoked API key"}), 401
 
@@ -220,6 +227,53 @@ def register_ingest_routes(app: Flask, db_manager, login_required, current_user,
             session_db.add_all(events)
             record.last_used_at = datetime.utcnow()
             user_id = record.user_id
-        if after_ingest:
-            after_ingest(user_id)
+        check_budget_alerts(
+            db_manager, user_id, owner_scope_for(user_id), request.url_root + "dashboard/budgets"
+        )
         return jsonify({"accepted": len(events)})
+
+    @app.route("/v1/budgets")
+    def budget_state():
+        """
+        Budgets that tell the SDK to block or downgrade, and whether each is over its limit.
+
+        The SDK sends only its project and environment, and gets back the budgets that
+        cover them.
+        """
+        key = _request_key()
+        if not key:
+            return jsonify({"error": "Missing API key"}), 401
+        project_id = _text(request.args.get("project_id"), 255, "default")
+        environment = _text(request.args.get("environment"), 50, "production")
+        now = datetime.utcnow()
+        with db_manager.get_session() as session_db:
+            record = _key_record(session_db, key)
+            if not record:
+                return jsonify({"error": "Invalid or revoked API key"}), 401
+            budgets = (
+                session_db.query(SpendBudget)
+                .filter(
+                    SpendBudget.user_id == record.user_id,
+                    SpendBudget.action.in_(("block", "downgrade")),
+                    SpendBudget.project_id.is_(None) | (SpendBudget.project_id == project_id),
+                    SpendBudget.environment.is_(None) | (SpendBudget.environment == environment),
+                )
+                .order_by(SpendBudget.id)
+                .all()
+            )
+            scope = owner_scope_for(record.user_id)
+            state = []
+            for budget in budgets:
+                spent = month_to_date(session_db, budget, scope, now)
+                state.append(
+                    {
+                        "id": budget.id,
+                        "name": budget.name,
+                        "action": budget.action,
+                        "downgrade_model": budget.downgrade_model,
+                        "monthly_limit": budget.monthly_limit,
+                        "month_to_date": round(spent, 4),
+                        "over": spent >= budget.monthly_limit,
+                    }
+                )
+        return jsonify({"budgets": state})
