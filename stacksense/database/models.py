@@ -317,6 +317,28 @@ class ProviderConnection(Base):
         }
 
 
+class SlackWebhook(Base):
+    """Slack incoming webhook that a user's budget alerts are posted to. The URL is stored encrypted."""
+
+    __tablename__ = "slack_webhooks"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True, index=True
+    )
+    encrypted_url = Column(Text, nullable=False)
+    url_hint = Column(String(24), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert webhook to dictionary; never includes the URL itself."""
+        return {
+            "configured": True,
+            "url_hint": self.url_hint,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
 class BilledCost(Base):
     """One day of billed cost for one model, as the provider's own cost report states it."""
 
@@ -353,4 +375,23 @@ class CustomerRevenue(Base):
 
     __table_args__ = (
         UniqueConstraint("user_id", "tag_key", "tag_value", name="uq_revenue_user_tag"),
+    )
+
+
+
+class BudgetAlert(Base):
+    """A Slack alert already sent for a budget. One row per budget, month and level, so nothing repeats."""
+
+    __tablename__ = "budget_alerts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    budget_id = Column(
+        Integer, ForeignKey("spend_budgets.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    month = Column(String(7), nullable=False)  # YYYY-MM, UTC
+    level = Column(String(16), nullable=False)  # warning or over
+    sent_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("budget_id", "month", "level", name="uq_budget_alert_month_level"),
     )

@@ -17,7 +17,8 @@ from stacksense.analytics.forecast import (
     month_start,
 )
 from stacksense.analytics.savings import find_savings
-from stacksense.database.models import Event, SpendBudget
+from stacksense.dashboard.controls import budget_events
+from stacksense.database.models import BudgetAlert, Event, SpendBudget
 
 MAX_TAG_EVENTS = 50_000
 
@@ -61,12 +62,7 @@ def register_product_routes(
 
     def _budget_payload(session_db, budget, now):
         def scope(query):
-            query = apply_owner_scope(query)
-            if budget.project_id:
-                query = query.filter(Event.project_id == budget.project_id)
-            if budget.environment:
-                query = query.filter(Event.environment == budget.environment)
-            return query
+            return budget_events(apply_owner_scope(query), budget)
 
         forecast = _forecast(session_db, now, scope)
         return {
@@ -170,6 +166,8 @@ def register_product_routes(
             )
             if not budget:
                 return jsonify({"error": "Budget not found"}), 404
+            # SQLite doesn't enforce the cascade, and it can reuse the id for the next budget.
+            session_db.query(BudgetAlert).filter(BudgetAlert.budget_id == budget.id).delete()
             session_db.delete(budget)
         return jsonify({"success": True})
 

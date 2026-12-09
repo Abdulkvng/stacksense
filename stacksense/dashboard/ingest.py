@@ -95,7 +95,7 @@ def event_from_payload(item, project_id, environment, owner_id) -> Event:
     )
 
 
-def register_ingest_routes(app: Flask, db_manager, login_required, current_user):
+def register_ingest_routes(app: Flask, db_manager, login_required, current_user, after_ingest=None):
     """
     Add ingest key management for signed-in users and the key-authenticated /v1 API.
 
@@ -104,6 +104,7 @@ def register_ingest_routes(app: Flask, db_manager, login_required, current_user)
         db_manager: DatabaseManager for keys and events
         login_required: Decorator that rejects signed-out requests
         current_user: Callable(session_db) -> signed-in User or None
+        after_ingest: Optional callable(user_id) run once a batch is stored
     """
 
     @app.route("/api/ingest-keys", methods=["GET"])
@@ -218,4 +219,7 @@ def register_ingest_routes(app: Flask, db_manager, login_required, current_user)
 
             session_db.add_all(events)
             record.last_used_at = datetime.utcnow()
+            user_id = record.user_id
+        if after_ingest:
+            after_ingest(user_id)
         return jsonify({"accepted": len(events)})

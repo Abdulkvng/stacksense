@@ -32,6 +32,7 @@ from stacksense.database.models import Event, User, UserAPIKey
 from stacksense.dashboard.security import EncryptionError, encrypt_secret, mask_secret
 from stacksense.dashboard.attribution_api import register_attribution_routes
 from stacksense.dashboard.billing_api import register_billing_routes
+from stacksense.dashboard.controls import check_budget_alerts, register_alert_routes
 from stacksense.dashboard.ingest import register_ingest_routes
 from stacksense.dashboard.product_api import register_product_routes
 from stacksense.dashboard.web import attach_web_frontend
@@ -1357,7 +1358,19 @@ def create_app(db_manager=None, debug=False, local_auth=None, hosted=None):
     register_product_routes(
         app, db_manager, login_required, _current_user, _apply_event_scope, _apply_owner_scope
     )
-    register_ingest_routes(app, db_manager, login_required, _current_user)
+    register_alert_routes(app, db_manager, login_required, _current_user)
+
+    def _owner_scope_for(user_id):
+        # What a user's budgets count, matching _apply_owner_scope outside a signed-in request.
+        if not HOSTED:
+            return lambda query: query
+        return lambda query: query.filter(Event.owner_id == user_id)
+
+    def _after_ingest(user_id):
+        link = request.url_root + "dashboard/budgets"
+        check_budget_alerts(db_manager, user_id, _owner_scope_for(user_id), link)
+
+    register_ingest_routes(app, db_manager, login_required, _current_user, _after_ingest)
     register_billing_routes(app, db_manager, login_required, _current_user, _apply_owner_scope)
     register_attribution_routes(app, db_manager, login_required, _current_user, _apply_event_scope)
     attach_web_frontend(
