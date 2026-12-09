@@ -5,14 +5,22 @@ import os
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 if os.getenv("SENTRY_DSN"):
-    import sentry_sdk
+    import logging
 
-    # Errors only; the Flask integration is picked up automatically.
+    import sentry_sdk
+    from sentry_sdk.integrations.logging import LoggingIntegration
+
+    environment = os.getenv("VERCEL_ENV", "development")
+    # The Flask integration is picked up automatically.
     sentry_sdk.init(
         dsn=os.environ["SENTRY_DSN"],
-        environment=os.getenv("VERCEL_ENV", "production"),
+        environment=environment,
         release=os.getenv("VERCEL_GIT_COMMIT_SHA") or os.getenv("VERCEL_DEPLOYMENT_ID"),
-        send_default_pii=False,
+        traces_sample_rate=0.1 if environment == "production" else 1.0,
+        # Keep IP addresses and request bodies (customers' usage events) out of Sentry.
+        data_collection={"user_info": False, "http_bodies": []},
+        # Warnings and errors only; info logs are noisy and can name accounts.
+        integrations=[LoggingIntegration(level=logging.WARNING)],
     )
 
 from stacksense.dashboard.server import create_app
