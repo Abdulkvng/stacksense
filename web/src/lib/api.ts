@@ -225,3 +225,22 @@ export interface DetailedMetrics {
   models: { model: string | null; calls: number; cost: number; tokens: number }[];
   providers: { provider: string; calls: number; cost: number; avg_latency: number; tokens: number }[];
 }
+
+export interface ProviderConnection {
+  id: number;
+  provider: string;
+  label: string;
+  key_hint: string;
+  last_synced_at: string | null;
+  last_error: string | null;
+  created_at: string | null;
+}
+
+export interface Reconciliation {
+  start: string;
+  end: string;
+  connections: ProviderConnection[];
+  providers: { provider: string; billed: number; tracked: number; untracked: number }[];
+  daily: { day: string; billed: number; tracked: number }[];
+  models: { provider: string; model: string; billed: number; tracked: number }[];
+}

@@ -7,6 +7,7 @@ import { Keys } from "./Keys";
 import { Settings } from "./Settings";
 import { Savings } from "./Savings";
 import { Budgets } from "./Budgets";
+import { Billed } from "./Billed";
 import { Docs } from "../site/Docs";
 
 export default function DashboardRoutes() {
@@ -18,6 +19,7 @@ export default function DashboardRoutes() {
         <Route path="insights" element={<Insights />} />
         <Route path="savings" element={<Savings />} />
         <Route path="budgets" element={<Budgets />} />
+        <Route path="billed" element={<Billed />} />
         <Route path="keys" element={<Keys />} />
         <Route path="settings" element={<Settings />} />
         <Route path="docs" element={<Docs inApp />} />
