@@ -698,6 +698,17 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; margin-left: 3px
 .scene-meter .faint-on { color: rgba(245, 245, 242, 0.7); }
 
 /* Moving strip of example calls under the hero */
+.posters-head { margin-bottom: 40px; }
+.posters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.poster { display: grid; gap: 14px; }
+.dither-poster { display: block; width: 100%; aspect-ratio: 150 / 344; image-rendering: pixelated; outline: 1px solid rgba(17,18,21,0.08); outline-offset: -1px; }
+.poster-caption { display: grid; gap: 8px; font-size: 14px; color: var(--gray-700); }
+.poster-title { display: flex; align-items: baseline; gap: 10px; }
+.poster-title b { color: var(--fg); font-weight: 600; font-size: 16px; }
+.poster-swatches { display: flex; gap: 4px; }
+.poster-swatches i { width: 14px; height: 14px; box-shadow: inset 0 0 0 1px rgba(17, 18, 21, 0.15); }
+.poster-caption p { text-wrap: pretty; }
+@media (max-width: 960px) { .posters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 12px; } }
 .feed-strip { overflow: hidden; background: var(--fg); color: var(--signal-ink); border-top: 3px solid var(--pen); }
 .feed-track { display: flex; width: max-content; animation: feed 60s linear infinite; font: 12px var(--mono); }
 .feed-track span { padding: 14px 28px; border-right: 1px solid rgba(245, 245, 242, 0.14); white-space: nowrap; }

@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { InstallCommand } from "../../components/CodeBlock";
 import { DitherMountain } from "../../components/DitherMountain";
+import { DitherPoster } from "../../components/DitherPoster";
 import { Reveal, useScrollVar } from "../../components/Motion";
 import { StoryScene } from "../../components/StoryScene";
 import { SetupShowcase } from "../../components/SetupShowcase";
@@ -41,6 +42,19 @@ const FEED: [string, string, string, string, string?][] = [
   ["xai/grok-4.7", "2.9K", "$0.0078", "1.43s", "slow"],
   ["anthropic/claude-haiku-5-5", "2.4K", "$0.0004", "754ms"],
   ["deepseek/deepseek-v4-pro", "1.3K", "$0.0025", "690ms"],
+];
+
+const PAPER = "#f5f5f2";
+const INK = "#111215";
+const ICE = "#6fa8ff";
+const CORAL = "#ff5638";
+
+// Four nature posters, one per thing StackSense watches. Photos are CC0, from Wikimedia Commons.
+const POSTERS = [
+  { code: "SS 01", name: "Spike", src: "/nature/wave.jpg", palette: [PAPER, ICE, INK], invert: true, gain: 0.8, focusX: 0.62, line: "A loop starts retrying and spend surges. You get the alert while it is still a wave." },
+  { code: "SS 02", name: "Idle", src: "/nature/mist.jpg", palette: [PAPER, ICE, INK], invert: true, focusX: 0.3, line: "Keys and models nobody has called in weeks, still on the bill." },
+  { code: "SS 03", name: "Growth", src: "/nature/fern.jpg", palette: [PAPER, ICE, INK], focusX: 0.25, line: "This month's pace, projected to month end, against your budget." },
+  { code: "SS 04", name: "Drift", src: "/nature/dune.jpg", palette: [PAPER, CORAL, INK], invert: true, gain: 1.15, contrast: 2, focusX: 0.6, line: "Tokens per call creeping up a little every week, until it is the biggest line." },
 ];
 
 const CHAPTERS = [
@@ -84,6 +98,27 @@ export function Home() {
           ))}
         </div>
       </div>
+
+      <section className="band">
+        <div className="container section">
+          <Reveal className="posters-head">
+            <span className="spec">WHAT IT WATCHES</span>
+            <h2 className="headline">Spend has a shape. Four of them, mostly.</h2>
+          </Reveal>
+          <div className="posters">
+            {POSTERS.map((poster, index) => (
+              <Reveal key={poster.code} delay={index * 90} className="poster">
+                <DitherPoster src={poster.src} palette={poster.palette} invert={poster.invert} gain={poster.gain} contrast={poster.contrast} focusX={poster.focusX} />
+                <div className="poster-caption">
+                  <div className="poster-title"><span className="spec">{poster.code}</span><b>{poster.name}</b></div>
+                  <div className="poster-swatches">{poster.palette.map((color) => <i key={color} style={{ background: color }} title={color} />)}</div>
+                  <p>{poster.line}</p>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
 
       <section className="band">
         <div className="container section">
