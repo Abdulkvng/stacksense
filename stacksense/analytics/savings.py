@@ -73,7 +73,12 @@ CHEAPER_ALTERNATIVES: Dict[str, Dict[str, str]] = {
     "mistral": {"magistral-medium": "magistral-small", "mistral-large": "mistral-small"},
     "cohere": {"command-r-plus": "command-r"},
     "deepseek": {"deepseek-v4-pro": "deepseek-v4-flash", "deepseek-reasoner": "deepseek-chat"},
-    "qwen": {"qwen4-max": "qwen3.7-plus", "qwen3.8-max": "qwen3.7-plus", "qwen-max": "qwen-plus", "qwen-plus": "qwen-flash"},
+    "qwen": {
+        "qwen4-max": "qwen3.7-plus",
+        "qwen3.8-max": "qwen3.7-plus",
+        "qwen-max": "qwen-plus",
+        "qwen-plus": "qwen-flash",
+    },
     "zhipu": {"glm-5.4": "glm-5.3-flash", "glm-5.3": "glm-5.3-flash"},
     "meta": {"muse-wonder": "muse-spark", "muse-spark": "muse-ember"},
     "ai21": {"jamba-1.5-large": "jamba-1.5-mini"},
@@ -98,7 +103,9 @@ def pricing_key(provider: str, model: Optional[str]) -> Optional[str]:
 
 def token_cost(provider: str, name: str, input_tokens: int, output_tokens: int) -> float:
     price = MetricsTracker.PRICING[provider][name]
-    return (input_tokens * price.get("input", 0) + output_tokens * price.get("output", 0)) / 1_000_000
+    return (
+        input_tokens * price.get("input", 0) + output_tokens * price.get("output", 0)
+    ) / 1_000_000
 
 
 def find_savings(usage: Iterable[Dict[str, Any]], window: timedelta) -> Dict[str, Any]:

@@ -19,9 +19,12 @@ def _match_price(table: Dict[str, Dict[str, float]], model_key: str, min_length:
     for name, pricing in table.items():
         if name.lower() == model_key:
             return pricing
-    matches = [name for name in table if name != "default" and len(name) >= min_length and name.lower() in model_key]
+    matches = [
+        name
+        for name in table
+        if name != "default" and len(name) >= min_length and name.lower() in model_key
+    ]
     return table[max(matches, key=len)] if matches else None
-
 
 
 class MetricsTracker:

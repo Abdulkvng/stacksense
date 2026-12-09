@@ -120,7 +120,7 @@ def _cmd_dashboard(args):
             db_manager=db_manager,
         )
     except ImportError:
-        print("Dashboard requires extra dependencies: pip install \"stacksense[dashboard]\"")
+        print('Dashboard requires extra dependencies: pip install "stacksense[dashboard]"')
         sys.exit(1)
 
 
@@ -241,10 +241,7 @@ def _collect_status_report(args) -> Dict[str, Any]:
         anomaly_events = [
             event.to_dict()
             for event in (
-                session.query(Event)
-                .filter(*anomaly_filters)
-                .order_by(Event.timestamp)
-                .all()
+                session.query(Event).filter(*anomaly_filters).order_by(Event.timestamp).all()
             )
         ]
 

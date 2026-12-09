@@ -5,7 +5,6 @@ import math
 from statistics import median
 from typing import Any, Dict, Iterable, List, Optional
 
-
 SEVERITY_RANK = {"critical": 3, "warning": 2, "info": 1}
 MIN_MODEL_BASELINE = 5
 

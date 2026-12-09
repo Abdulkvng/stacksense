@@ -215,7 +215,10 @@ def register_product_routes(
                 "key": key or None,
                 "truncated": len(rows) == MAX_TAG_EVENTS,
                 "groups": sorted(
-                    ({"value": value, **values, "cost": round(values["cost"], 6)} for value, values in groups.items()),
+                    (
+                        {"value": value, **values, "cost": round(values["cost"], 6)}
+                        for value, values in groups.items()
+                    ),
                     key=lambda group: group["cost"],
                     reverse=True,
                 ),

@@ -13,7 +13,6 @@ from stacksense.database.base import Base
 from stacksense.logger.logger import get_logger
 from stacksense.plugins import load_enterprise
 
-
 DATABASE_URL_ENV_VARS = (
     "STACKSENSE_DATABASE_URL",
     "STACKSENSE_DB_URL",
@@ -100,7 +99,9 @@ class DatabaseManager:
 
         # SQLite-specific configuration
         if database_url.startswith("sqlite"):
-            sqlite_pool = StaticPool if database_url in {"sqlite://", "sqlite:///:memory:"} else NullPool
+            sqlite_pool = (
+                StaticPool if database_url in {"sqlite://", "sqlite:///:memory:"} else NullPool
+            )
             engine_kwargs.update(
                 {
                     "connect_args": {"check_same_thread": False},

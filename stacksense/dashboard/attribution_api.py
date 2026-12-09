@@ -123,12 +123,36 @@ def register_attribution_routes(app: Flask, db_manager, login_required, current_
             return jsonify({"error": "Session expired"}), 401
         out = io.StringIO()
         writer = csv.writer(out)
-        writer.writerow([report["key"], "month_to_date_usd", "projected_usd", "last_month_usd", "calls", "monthly_revenue_usd", "margin_pct"])
+        writer.writerow(
+            [
+                report["key"],
+                "month_to_date_usd",
+                "projected_usd",
+                "last_month_usd",
+                "calls",
+                "monthly_revenue_usd",
+                "margin_pct",
+            ]
+        )
         for row in report["customers"]:
             margin = "" if row["margin"] is None else f"{row['margin'] * 100:.1f}"
-            writer.writerow([row["value"], f"{row['cost']:.4f}", f"{row['projected']:.4f}", f"{row['last_month']:.4f}", row["calls"], row["revenue"] or "", margin])
+            writer.writerow(
+                [
+                    row["value"],
+                    f"{row['cost']:.4f}",
+                    f"{row['projected']:.4f}",
+                    f"{row['last_month']:.4f}",
+                    row["calls"],
+                    row["revenue"] or "",
+                    margin,
+                ]
+            )
         filename = f"stacksense-{report['key']}-{report['month']}.csv"
-        return Response(out.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+        return Response(
+            out.getvalue(),
+            mimetype="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
 
     @app.route("/api/attribution/revenue", methods=["PUT"])
     @login_required
@@ -161,5 +185,9 @@ def register_attribution_routes(app: Flask, db_manager, login_required, current_
             elif existing:
                 existing.monthly_revenue = amount
             else:
-                session_db.add(CustomerRevenue(user_id=user.id, tag_key=key, tag_value=value, monthly_revenue=amount))
+                session_db.add(
+                    CustomerRevenue(
+                        user_id=user.id, tag_key=key, tag_value=value, monthly_revenue=amount
+                    )
+                )
         return jsonify({"key": key, "value": value, "monthly_revenue": amount})

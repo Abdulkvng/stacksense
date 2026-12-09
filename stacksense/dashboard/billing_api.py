@@ -29,7 +29,9 @@ def model_key(model: str) -> str:
     return _DATE_SUFFIX.sub("", (model or "").strip().lower())
 
 
-def register_billing_routes(app: Flask, db_manager, login_required, current_user, apply_owner_scope):
+def register_billing_routes(
+    app: Flask, db_manager, login_required, current_user, apply_owner_scope
+):
     """
     Add billed-spend endpoints.
 
@@ -71,7 +73,9 @@ def register_billing_routes(app: Flask, db_manager, login_required, current_user
         payload = request.get_json(silent=True) or {}
         provider = str(payload.get("provider") or "").strip().lower()
         secret = str(payload.get("api_key") or "").strip()
-        label = str(payload.get("label") or "").strip()[:120] or PROVIDER_LABELS.get(provider, provider)
+        label = str(payload.get("label") or "").strip()[:120] or PROVIDER_LABELS.get(
+            provider, provider
+        )
         if provider not in PROVIDERS:
             return jsonify({"error": "Choose OpenAI, Anthropic or OpenRouter."}), 400
         if not secret:
@@ -165,7 +169,10 @@ def register_billing_routes(app: Flask, db_manager, login_required, current_user
             connection_dicts = [c.to_dict() for c in connections]
             billed_rows = (
                 session_db.query(
-                    BilledCost.provider, BilledCost.day, BilledCost.model, func.sum(BilledCost.amount)
+                    BilledCost.provider,
+                    BilledCost.day,
+                    BilledCost.model,
+                    func.sum(BilledCost.amount),
                 )
                 .filter(
                     BilledCost.user_id == user.id,
@@ -212,7 +219,10 @@ def register_billing_routes(app: Flask, db_manager, login_required, current_user
                 "connections": connection_dicts,
                 "providers": list(totals.values()),
                 "daily": [
-                    {"day": (start + timedelta(days=i)).isoformat(), **daily[str(start + timedelta(days=i))]}
+                    {
+                        "day": (start + timedelta(days=i)).isoformat(),
+                        **daily[str(start + timedelta(days=i))],
+                    }
                     for i in range(days)
                 ],
                 "models": sorted(

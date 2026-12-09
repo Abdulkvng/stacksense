@@ -42,7 +42,9 @@ def forecast_month(costs: Iterable[Tuple[datetime, float]], now: datetime) -> Di
     return forecast_from_totals(daily, recent, now)
 
 
-def forecast_from_totals(daily_costs: Dict[date, float], recent: float, now: datetime) -> Dict[str, Any]:
+def forecast_from_totals(
+    daily_costs: Dict[date, float], recent: float, now: datetime
+) -> Dict[str, Any]:
     """
     Same as forecast_month, from totals the database already summed.
 
@@ -70,7 +72,9 @@ def forecast_from_totals(daily_costs: Dict[date, float], recent: float, now: dat
         "projected": round(month_to_date + run_rate * days_left, 4),
         "days_elapsed": now.day,
         "days_in_month": days_in_month,
-        "daily": [{"date": day.isoformat(), "cost": round(cost, 6)} for day, cost in sorted(daily.items())],
+        "daily": [
+            {"date": day.isoformat(), "cost": round(cost, 6)} for day, cost in sorted(daily.items())
+        ],
     }
 
 

@@ -46,7 +46,9 @@ def _get(url: str, headers: Dict[str, str], params) -> dict:
     if response.status_code == 429:
         raise BillingError("The provider is rate limiting cost reports. Try again later.")
     if not response.ok:
-        raise BillingError(f"The provider returned HTTP {response.status_code} for the cost report.")
+        raise BillingError(
+            f"The provider returned HTTP {response.status_code} for the cost report."
+        )
     return response.json()
 
 

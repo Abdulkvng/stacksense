@@ -96,8 +96,21 @@ def _longest_contained(table: Dict[str, Price], model: str, min_length: int) -> 
 # Model makers' own price lists. When a client reports the wrong provider (OpenAI-compatible
 # endpoints), fall back to these rather than a reseller's marked-up copy.
 FIRST_PARTY = (
-    "openai", "anthropic", "google", "xai", "deepseek", "moonshot", "qwen", "zhipu",
-    "mistral", "cohere", "meta", "minimax", "xiaomi", "ai21", "amazon",
+    "openai",
+    "anthropic",
+    "google",
+    "xai",
+    "deepseek",
+    "moonshot",
+    "qwen",
+    "zhipu",
+    "mistral",
+    "cohere",
+    "meta",
+    "minimax",
+    "xiaomi",
+    "ai21",
+    "amazon",
 )
 
 
@@ -127,4 +140,6 @@ def find_price(provider: str, model: str, match: str = "exact") -> Optional[Pric
         price = models.get(vendor, {}).get(name)
         if price:
             return price
-    return next((price for slug, price in openrouter.items() if slug.split("/", 1)[-1] == name), None)
+    return next(
+        (price for slug, price in openrouter.items() if slug.split("/", 1)[-1] == name), None
+    )

@@ -248,7 +248,9 @@ def create_app(db_manager=None, debug=False, local_auth=None, hosted=None):
                 func.sum(Event.cost).label("total_cost"),
                 func.avg(Event.latency).label("avg_latency"),
                 func.sum(func.cast(~Event.success, Integer)).label("error_count"),
-                func.sum(case((Event.success.is_(False), Event.cost), else_=0.0)).label("failed_cost"),
+                func.sum(case((Event.success.is_(False), Event.cost), else_=0.0)).label(
+                    "failed_cost"
+                ),
             ).filter(Event.timestamp >= start, Event.timestamp < end),
             project_id,
             environment,
@@ -272,15 +274,18 @@ def create_app(db_manager=None, debug=False, local_auth=None, hosted=None):
         delta = _parse_timeframe(timeframe)
         now = datetime.utcnow()
         all_time_count = (
-            _apply_scope_values(session_db.query(func.count(Event.id)), project_id, environment)
-            .scalar()
+            _apply_scope_values(
+                session_db.query(func.count(Event.id)), project_id, environment
+            ).scalar()
             or 0
         )
 
         return {
             **_window_stats(session_db, now - delta, now, project_id, environment),
             # The window of the same length just before, so the UI can show change.
-            "previous": _window_stats(session_db, now - 2 * delta, now - delta, project_id, environment),
+            "previous": _window_stats(
+                session_db, now - 2 * delta, now - delta, project_id, environment
+            ),
             "matching_events": int(all_time_count),
             "project_id": project_id,
             "environment": environment,
@@ -334,8 +339,7 @@ def create_app(db_manager=None, debug=False, local_auth=None, hosted=None):
                 ),
                 project_id,
                 environment,
-            )
-            .scalar()
+            ).scalar()
             or 0
         )
         last_event = (
@@ -613,9 +617,7 @@ def create_app(db_manager=None, debug=False, local_auth=None, hosted=None):
             )
             project_id, environment = _dashboard_scope()
             auth_method = (
-                "local"
-                if user.google_sub in {LOCAL_AUTH_SUB, "dev-test-user"}
-                else "google"
+                "local" if user.google_sub in {LOCAL_AUTH_SUB, "dev-test-user"} else "google"
             )
 
             return jsonify(
@@ -1056,9 +1058,7 @@ def create_app(db_manager=None, debug=False, local_auth=None, hosted=None):
                     else:
                         query = query.filter(tag_value == value)
 
-                events = (
-                    query.order_by(desc(Event.timestamp), desc(Event.id)).limit(limit).all()
-                )
+                events = query.order_by(desc(Event.timestamp), desc(Event.id)).limit(limit).all()
 
                 return jsonify([event.to_dict() for event in events])
         except Exception as exc:  # pragma: no cover
@@ -1160,7 +1160,9 @@ def create_app(db_manager=None, debug=False, local_auth=None, hosted=None):
         timeframe = request.args.get("timeframe", "24h")
         project_id, environment = _dashboard_scope()
         stream_seconds = os.getenv("STACKSENSE_LIVE_STREAM_SECONDS")
-        max_stream_seconds = int(stream_seconds) if stream_seconds else 45 if os.getenv("VERCEL") else 0
+        max_stream_seconds = (
+            int(stream_seconds) if stream_seconds else 45 if os.getenv("VERCEL") else 0
+        )
 
         def generate_metrics():
             """Generate metrics stream."""

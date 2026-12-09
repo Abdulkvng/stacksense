@@ -132,7 +132,10 @@ def register_ingest_routes(app: Flask, db_manager, login_required, current_user)
                 .count()
             )
             if active >= MAX_ACTIVE_KEYS:
-                return jsonify({"error": f"Revoke a key first; the limit is {MAX_ACTIVE_KEYS}"}), 400
+                return (
+                    jsonify({"error": f"Revoke a key first; the limit is {MAX_ACTIVE_KEYS}"}),
+                    400,
+                )
             key = generate_ingest_key()
             record = IngestKey(
                 user_id=user.id,
