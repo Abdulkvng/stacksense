@@ -17,6 +17,7 @@ uvicorn = pytest.importorskip("uvicorn")
 
 from stacksense.config.settings import Settings  # noqa: E402
 from stacksense.local_gateway import Gateway  # noqa: E402
+from stacksense.local_gateway.proxy import parse_tags  # noqa: E402
 from stacksense.monitoring.tracker import MetricsTracker  # noqa: E402
 from stacksense.pricing import find_price  # noqa: E402
 
@@ -415,3 +416,49 @@ def test_anthropic_sdk_requests_route_to_anthropic(tracker, upstream):
 
     assert response.json() == {"data": [{"id": "claude"}]}
     assert other.requests == []
+
+
+def test_tag_header_becomes_event_tags_and_is_not_forwarded(upstream, tracker, gateway):
+    upstream.reply("/v1/chat/completions", body=CHAT_RESPONSE)
+
+    _post(
+        f"{gateway}/v1/chat/completions",
+        CHAT,
+        **{"X-StackSense-Tags": "feature=search, customer=acme", "X-StackSense-Debug": "1"},
+    )
+
+    assert tracker.wait()["metadata"]["tags"] == {"feature": "search", "customer": "acme"}
+    forwarded = upstream.requests[-1]["headers"]
+    assert not [name for name in forwarded if name.startswith(b"x-stacksense-")]
+
+
+def test_tags_reach_the_stored_event(upstream, monkeypatch):
+    monkeypatch.delenv("STACKSENSE_API_KEY", raising=False)
+    tracker = MetricsTracker(Settings(enable_database=False))
+    server = LocalServer(Gateway(tracker, openai_base_url=upstream.url))
+    upstream.reply("/v1/embeddings", body={"model": "m", "usage": {"prompt_tokens": 1}})
+    try:
+        _post(f"{server.url}/v1/embeddings", {"model": "m"}, **{"X-StackSense-Tags": "team=ml"})
+        deadline = time.time() + 5
+        while not tracker.get_events() and time.time() < deadline:
+            time.sleep(0.01)
+    finally:
+        server.stop()
+
+    assert tracker.get_events()[-1]["metadata"]["tags"] == {"team": "ml"}
+
+
+@pytest.mark.parametrize(
+    "headers, expected",
+    [
+        ([], {}),
+        ([(b"x-stacksense-tags", b"a=1,,=x, b = 2 ,flag")], {"a": "1", "b": "2", "flag": ""}),
+        (
+            [(b"x-stacksense-tags", b"a=1"), (b"x-stacksense-tags", b"a=2,c=url=x")],
+            {"a": "2", "c": "url=x"},
+        ),
+        ([(b"authorization", b"a=1")], {}),
+    ],
+)
+def test_parse_tags(headers, expected):
+    assert parse_tags(headers) == expected

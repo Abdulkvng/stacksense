@@ -43,6 +43,9 @@ HOP_HEADERS = {
 # httpx sets these itself from the URL and body. accept-encoding is replaced with identity so
 # the gateway can read usage from the bytes it forwards.
 REQUEST_DROP = HOP_HEADERS | {"host", "content-length", "accept-encoding"}
+# Headers meant for the gateway itself, such as X-StackSense-Tags, never reach the provider.
+GATEWAY_HEADER_PREFIX = "x-stacksense-"
+TAGS_HEADER = b"x-stacksense-tags"
 # The body is re-chunked and already decoded, so the upstream length and encoding no longer apply.
 RESPONSE_DROP = HOP_HEADERS | {"content-length", "content-encoding"}
 
@@ -97,6 +100,7 @@ class Gateway:
         if method_name:
             body, call = self._prepare(method_name, body)
             call["provider"] = upstream.provider
+            call["tags"] = parse_tags(scope["headers"])
 
         url = upstream.base_url + path
         if scope.get("query_string"):
@@ -207,6 +211,8 @@ class Gateway:
         elif error is None and reader and reader.error:
             error = f"stream error: {reader.error}"
         metadata = {"method": call["method"], "stream": call["stream"], "source": "gateway"}
+        if call.get("tags"):
+            metadata["tags"] = call["tags"]
         kwargs = {
             "provider": call["provider"],
             "model": (reader and reader.model) or call["model"] or "unknown",
@@ -253,10 +259,29 @@ async def _wait_for_disconnect(receive) -> None:
         pass
 
 
+def parse_tags(raw: List[Tuple[bytes, bytes]]) -> Dict[str, str]:
+    """X-StackSense-Tags: feature=search,customer=acme -> {"feature": "search", "customer": "acme"}.
+
+    Same as stacksense.tags(...) in the SDK. Parts without a key are skipped; repeated headers
+    are combined, later values winning.
+    """
+    tags: Dict[str, str] = {}
+    for name, value in raw:
+        if name.lower() != TAGS_HEADER:
+            continue
+        for part in value.decode("latin-1").split(","):
+            key, _, tag = part.partition("=")
+            if key.strip():
+                tags[key.strip()] = tag.strip()
+    return tags
+
+
 def _forward_headers(raw: List[Tuple[bytes, bytes]]) -> List[Tuple[bytes, bytes]]:
-    headers = [
-        (name, value) for name, value in raw if name.decode("latin-1").lower() not in REQUEST_DROP
-    ]
+    headers = []
+    for name, value in raw:
+        lower = name.decode("latin-1").lower()
+        if lower not in REQUEST_DROP and not lower.startswith(GATEWAY_HEADER_PREFIX):
+            headers.append((name, value))
     headers.append((b"accept-encoding", b"identity"))
     return headers
 
