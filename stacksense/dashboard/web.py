@@ -19,6 +19,8 @@ from werkzeug.security import safe_join
 REPO_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 PACKAGED_DIST = Path(__file__).resolve().parent / "webapp"
 SERVER_PREFIXES = ("/api/", "/v1/", "/auth/", "/local/", "/dev/", "/logout", "/metrics")
+# A missing fingerprinted asset is a real 404; answering with index.html would hand HTML to a <script>.
+NO_FALLBACK_PREFIXES = SERVER_PREFIXES + ("/assets/",)
 PAGE_ENDPOINTS = ("root", "dashboard", "login")
 
 
@@ -29,6 +31,22 @@ def _find_dist(explicit):
         if (dist / "index.html").is_file():
             return dist
     return None
+
+
+def _send_uncached_validators(directory, filename, max_age):
+    """
+    Send a file without ETag or Last-Modified.
+
+    Deployments such as Vercel give every file the same fixed modification time, so
+    Flask's validators (mtime and size) can stay identical across deploys. A browser
+    revalidating index.html would then get 304 and keep an old page that points at
+    assets which no longer exist.
+    """
+    response = send_from_directory(
+        directory, filename, max_age=max_age, conditional=False, etag=False
+    )
+    response.headers.pop("Last-Modified", None)
+    return response
 
 
 def attach_web_frontend(app: Flask, auth_options, dist_dir=None) -> bool:
@@ -49,7 +67,7 @@ def attach_web_frontend(app: Flask, auth_options, dist_dir=None) -> bool:
         return False
 
     def index():
-        response = send_from_directory(dist, "index.html")
+        response = _send_uncached_validators(dist, "index.html", max_age=None)
         response.headers["Cache-Control"] = "no-cache"
         return response
 
@@ -79,13 +97,13 @@ def attach_web_frontend(app: Flask, auth_options, dist_dir=None) -> bool:
 
     @app.errorhandler(404)
     def spa_fallback(error):
-        if request.method not in ("GET", "HEAD") or request.path.startswith(SERVER_PREFIXES):
+        if request.method not in ("GET", "HEAD") or request.path.startswith(NO_FALLBACK_PREFIXES):
             return error
         # Files copied from web/public (favicon, product screenshots) are served as-is.
         relative = request.path.lstrip("/")
         file_path = safe_join(str(dist), relative) if relative else None
         if file_path and Path(file_path).is_file():
-            return send_from_directory(dist, relative, max_age=3600)
+            return _send_uncached_validators(dist, relative, max_age=3600)
         # Client-side routes such as /pricing and /docs resolve in the browser.
         return index()
 
