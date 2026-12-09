@@ -48,14 +48,21 @@ class FakeUpstream:
             body += message.get("body", b"")
             if not message.get("more_body"):
                 break
-        self.requests.append({"path": scope["path"], "headers": dict(scope["headers"]), "body": body})
+        self.requests.append(
+            {"path": scope["path"], "headers": dict(scope["headers"]), "body": body}
+        )
         status, json_body, chunks = self.responses.get(scope["path"], (404, {"error": {}}, None))
         if chunks is None:
             content_type, chunks = b"application/json", [json.dumps(json_body).encode()]
         else:
             content_type = b"text/event-stream"
-        await send({"type": "http.response.start", "status": status,
-                    "headers": [(b"content-type", content_type), (b"x-request-id", b"req_1")]})
+        await send(
+            {
+                "type": "http.response.start",
+                "status": status,
+                "headers": [(b"content-type", content_type), (b"x-request-id", b"req_1")],
+            }
+        )
         for i, chunk in enumerate(chunks):
             await send({"type": "http.response.body", "body": chunk, "more_body": True})
             if i == 0 and self.gate is not None:
@@ -109,7 +116,8 @@ def tracker():
 
 @pytest.fixture
 def gateway(upstream, tracker):
-    server = LocalServer(Gateway(tracker, openai_base_url=upstream.url))
+    app = Gateway(tracker, openai_base_url=upstream.url, anthropic_base_url=upstream.url)
+    server = LocalServer(app)
     yield server.url
     server.stop()
 
@@ -152,7 +160,11 @@ def test_streaming_is_passed_through_without_buffering(upstream, tracker, gatewa
         chunks=_sse(
             {"model": "gpt-4o-mini", "choices": [{"delta": {"content": "Hel"}}], "usage": None},
             {"model": "gpt-4o-mini", "choices": [{"delta": {"content": "lo"}}], "usage": None},
-            {"model": "gpt-4o-mini", "choices": [], "usage": {"prompt_tokens": 9, "completion_tokens": 2}},
+            {
+                "model": "gpt-4o-mini",
+                "choices": [],
+                "usage": {"prompt_tokens": 9, "completion_tokens": 2},
+            },
         ),
     )
     upstream.gate = threading.Event()
@@ -192,8 +204,10 @@ def test_responses_api_stream_usage(upstream, tracker, gateway):
         chunks=_sse(
             {"type": "response.created", "response": {"model": "gpt-5", "usage": None}},
             {"type": "response.output_text.delta", "delta": "hi"},
-            {"type": "response.completed",
-             "response": {"model": "gpt-5", "usage": {"input_tokens": 20, "output_tokens": 7}}},
+            {
+                "type": "response.completed",
+                "response": {"model": "gpt-5", "usage": {"input_tokens": 20, "output_tokens": 7}},
+            },
         ),
     )
 
@@ -207,8 +221,11 @@ def test_responses_api_stream_usage(upstream, tracker, gateway):
 def test_embeddings_usage(upstream, tracker, gateway):
     upstream.reply(
         "/v1/embeddings",
-        body={"model": "text-embedding-3-small", "data": [{"embedding": [0.1] * 8}],
-              "usage": {"prompt_tokens": 5, "total_tokens": 5}},
+        body={
+            "model": "text-embedding-3-small",
+            "data": [{"embedding": [0.1] * 8}],
+            "usage": {"prompt_tokens": 5, "total_tokens": 5},
+        },
     )
 
     _post(f"{gateway}/v1/embeddings", {"model": "text-embedding-3-small", "input": SECRET_PROMPT})
@@ -293,7 +310,9 @@ def test_client_disconnect_mid_stream_is_recorded(upstream, tracker, gateway):
     upstream.gate = threading.Event()
     try:
         body = {**CHAT, "stream": True}
-        with httpx.stream("POST", f"{gateway}/v1/chat/completions", json=body, timeout=10) as response:
+        with httpx.stream(
+            "POST", f"{gateway}/v1/chat/completions", json=body, timeout=10
+        ) as response:
             next(response.iter_lines())
         call = tracker.wait()
     finally:
@@ -301,3 +320,98 @@ def test_client_disconnect_mid_stream_is_recorded(upstream, tracker, gateway):
 
     assert call["success"] is False
     assert call["error"] == "client disconnected"
+
+
+def _anthropic_sse(*events):
+    return [f"event: {e['type']}\ndata: {json.dumps(e)}\n\n".encode() for e in events]
+
+
+ANTHROPIC_HEADERS = {"x-api-key": SECRET_KEY, "anthropic-version": "2023-06-01"}
+MESSAGE = {
+    "model": "claude-haiku-4-5",
+    "max_tokens": 64,
+    "messages": [{"role": "user", "content": SECRET_PROMPT}],
+}
+
+
+def test_anthropic_message_is_tracked(upstream, tracker, gateway):
+    reply = {
+        "type": "message",
+        "model": "claude-haiku-4-5-20251001",
+        "content": [{"type": "text", "text": "ok"}],
+        "usage": {"input_tokens": 30, "output_tokens": 4},
+    }
+    upstream.reply("/v1/messages", body=reply)
+
+    response = _post(f"{gateway}/v1/messages", MESSAGE, **ANTHROPIC_HEADERS)
+
+    assert response.json() == reply
+    assert upstream.requests[-1]["headers"][b"x-api-key"] == SECRET_KEY.encode()
+    assert upstream.requests[-1]["body"] == json.dumps(MESSAGE).encode()
+    call = tracker.wait()
+    assert call["provider"] == "local"  # the fake upstream is on localhost
+    assert (call["model"], call["tokens"]) == (
+        "claude-haiku-4-5-20251001",
+        {"input": 30, "output": 4},
+    )
+    assert call["metadata"]["method"] == "messages"
+
+
+def test_anthropic_stream_usage_comes_from_start_and_delta_events(upstream, tracker, gateway):
+    upstream.reply(
+        "/v1/messages",
+        chunks=_anthropic_sse(
+            {
+                "type": "message_start",
+                "message": {
+                    "model": "claude-haiku-4-5",
+                    "usage": {"input_tokens": 25, "output_tokens": 1},
+                },
+            },
+            {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Hi"}},
+            {
+                "type": "message_delta",
+                "delta": {"stop_reason": "end_turn"},
+                "usage": {"output_tokens": 11},
+            },
+            {"type": "message_stop"},
+        ),
+    )
+
+    response = _post(f"{gateway}/v1/messages", {**MESSAGE, "stream": True}, **ANTHROPIC_HEADERS)
+
+    assert "message_stop" in response.text
+    call = tracker.wait()
+    assert call["tokens"] == {"input": 25, "output": 11}
+    assert call["metadata"]["stream"] is True
+    assert call["success"] is True
+
+
+def test_anthropic_stream_error_event_marks_the_call_failed(upstream, tracker, gateway):
+    upstream.reply(
+        "/v1/messages",
+        chunks=_anthropic_sse({"type": "error", "error": {"type": "overloaded_error"}}),
+    )
+
+    _post(f"{gateway}/v1/messages", {**MESSAGE, "stream": True}, **ANTHROPIC_HEADERS)
+
+    call = tracker.wait()
+    assert call["success"] is False
+    assert call["error"] == "stream error: overloaded_error"
+
+
+def test_anthropic_sdk_requests_route_to_anthropic(tracker, upstream):
+    other = FakeUpstream()
+    server = LocalServer(other)
+    gateway = LocalServer(
+        Gateway(tracker, openai_base_url=server.url, anthropic_base_url=upstream.url)
+    )
+    upstream.reply("/v1/models", body={"data": [{"id": "claude"}]})
+    try:
+        response = httpx.get(f"{gateway.url}/v1/models", headers=ANTHROPIC_HEADERS, timeout=10)
+    finally:
+        gateway.stop()
+        server.stop()
+
+    assert response.json() == {"data": [{"id": "claude"}]}
+    assert other.requests == []

@@ -63,9 +63,9 @@ class UsageReader:
         elif data.get("type") in ("error", "response.failed"):
             self.error = str(data["type"])
 
-        # Chat completions and embeddings report at the top level, Responses API stream events
-        # under "response".
-        for container in (data, data.get("response")):
+        # Chat completions, embeddings and Anthropic messages report at the top level, Responses
+        # API stream events under "response", Anthropic's message_start under "message".
+        for container in (data, data.get("response"), data.get("message")):
             if not isinstance(container, dict):
                 continue
             if isinstance(container.get("model"), str) and container["model"]:

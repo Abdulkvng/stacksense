@@ -48,6 +48,11 @@ def main():
         help="Where OpenAI-compatible requests go (any OpenAI-compatible API works)",
     )
     gateway_parser.add_argument(
+        "--anthropic-upstream",
+        default="https://api.anthropic.com",
+        help="Where Anthropic requests (/v1/messages) go",
+    )
+    gateway_parser.add_argument(
         "--no-usage-injection",
         action="store_true",
         help="Don't add stream_options.include_usage to streaming chat completions",
@@ -159,11 +164,13 @@ def _cmd_gateway(args):
     app = Gateway(
         ss.tracker,
         openai_base_url=args.openai_upstream,
+        anthropic_base_url=args.anthropic_upstream,
         inject_stream_usage=not args.no_usage_injection,
     )
     where = "the hosted dashboard" if ss.settings.api_key else "the local database"
     print(f"StackSense gateway on http://{args.host}:{args.port}, recording calls to {where}")
-    print(f"  OpenAI base URL: http://{args.host}:{args.port}/v1")
+    print(f"  OpenAI base URL:    http://{args.host}:{args.port}/v1")
+    print(f"  Anthropic base URL: http://{args.host}:{args.port}")
     try:
         # The upstream's own Date and Server headers are passed through instead.
         uvicorn.run(app, host=args.host, port=args.port, server_header=False, date_header=False)

@@ -20,13 +20,15 @@ from stacksense.local_gateway.usage import UsageReader
 from stacksense.logger.logger import get_logger
 
 OPENAI_BASE_URL = "https://api.openai.com"
+ANTHROPIC_BASE_URL = "https://api.anthropic.com"
 
-# (path, method name recorded on the event). Other paths are forwarded but not tracked.
+# Path -> method name recorded on the event. Other paths are forwarded but not tracked.
 OPENAI_ENDPOINTS = {
     "/v1/chat/completions": "chat.completions",
     "/v1/responses": "responses",
     "/v1/embeddings": "embeddings",
 }
+ANTHROPIC_ENDPOINTS = {"/v1/messages": "messages"}
 
 # Connection-level headers belong to one hop and are never forwarded.
 HOP_HEADERS = {
@@ -54,15 +56,16 @@ class Gateway:
         self,
         tracker: Any,
         openai_base_url: str = OPENAI_BASE_URL,
+        anthropic_base_url: str = ANTHROPIC_BASE_URL,
         inject_stream_usage: bool = True,
         client: Optional[httpx.AsyncClient] = None,
     ):
         self.tracker = tracker
-        self.openai_base_url = openai_base_url.rstrip("/")
         self.inject_stream_usage = inject_stream_usage
         self.client = client or httpx.AsyncClient(timeout=UPSTREAM_TIMEOUT)
         self.logger = get_logger(__name__)
-        self._provider = _provider_from_base_url(self.openai_base_url) or "openai"
+        self.openai = _Upstream(openai_base_url, "openai", OPENAI_ENDPOINTS)
+        self.anthropic = _Upstream(anthropic_base_url, "anthropic", ANTHROPIC_ENDPOINTS)
 
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] == "lifespan":
@@ -85,13 +88,17 @@ class Gateway:
         if body is None:  # the caller left before sending the whole request
             return
         path = scope["path"]
-        method_name = OPENAI_ENDPOINTS.get(path.rstrip("/")) if scope["method"] == "POST" else None
+        upstream = self._route(path, scope["headers"])
+        method_name = (
+            upstream.endpoints.get(path.rstrip("/")) if scope["method"] == "POST" else None
+        )
 
         call = None
         if method_name:
             body, call = self._prepare(method_name, body)
+            call["provider"] = upstream.provider
 
-        url = self.openai_base_url + path
+        url = upstream.base_url + path
         if scope.get("query_string"):
             url += "?" + scope["query_string"].decode("latin-1")
         request = self.client.build_request(
@@ -109,6 +116,14 @@ class Gateway:
             await forward
         except asyncio.CancelledError:
             pass
+
+    def _route(self, path: str, headers: List[Tuple[bytes, bytes]]) -> "_Upstream":
+        """Anthropic paths, or any request from an Anthropic SDK, go to Anthropic."""
+        if path.startswith("/v1/messages") or any(
+            name == b"anthropic-version" for name, _ in headers
+        ):
+            return self.anthropic
+        return self.openai
 
     def _prepare(self, method_name: str, body: bytes) -> Tuple[bytes, Dict[str, Any]]:
         """Read the model and stream flag from the request, adding include_usage if needed."""
@@ -193,7 +208,7 @@ class Gateway:
             error = f"stream error: {reader.error}"
         metadata = {"method": call["method"], "stream": call["stream"], "source": "gateway"}
         kwargs = {
-            "provider": self._provider,
+            "provider": call["provider"],
             "model": (reader and reader.model) or call["model"] or "unknown",
             "tokens": reader.tokens if reader else None,
             "latency": latency_ms,
@@ -209,7 +224,17 @@ class Gateway:
 
     def _log_record_failure(self, future: "asyncio.Future[Any]") -> None:
         if not future.cancelled() and future.exception() is not None:
-            self.logger.warning(f"StackSense gateway: failed to record a call: {future.exception()}")
+            self.logger.warning(
+                f"StackSense gateway: failed to record a call: {future.exception()}"
+            )
+
+
+class _Upstream:
+    def __init__(self, base_url: str, default_provider: str, endpoints: Dict[str, str]):
+        self.base_url = base_url.rstrip("/")
+        # A known host names its provider (api.groq.com -> groq), so costs use the right prices.
+        self.provider = _provider_from_base_url(self.base_url) or default_provider
+        self.endpoints = endpoints
 
 
 async def _read_body(receive) -> Optional[bytes]:
@@ -229,17 +254,23 @@ async def _wait_for_disconnect(receive) -> None:
 
 
 def _forward_headers(raw: List[Tuple[bytes, bytes]]) -> List[Tuple[bytes, bytes]]:
-    headers = [(name, value) for name, value in raw if name.decode("latin-1").lower() not in REQUEST_DROP]
+    headers = [
+        (name, value) for name, value in raw if name.decode("latin-1").lower() not in REQUEST_DROP
+    ]
     headers.append((b"accept-encoding", b"identity"))
     return headers
 
 
 def _response_headers(raw: List[Tuple[bytes, bytes]]) -> List[Tuple[bytes, bytes]]:
-    return [(name, value) for name, value in raw if name.decode("latin-1").lower() not in RESPONSE_DROP]
+    return [
+        (name, value) for name, value in raw if name.decode("latin-1").lower() not in RESPONSE_DROP
+    ]
 
 
 async def _send_gateway_error(send, message: str) -> None:
-    body = json.dumps({"error": {"message": f"StackSense gateway: {message}", "type": "gateway_error"}})
+    body = json.dumps(
+        {"error": {"message": f"StackSense gateway: {message}", "type": "gateway_error"}}
+    )
     await send(
         {
             "type": "http.response.start",
