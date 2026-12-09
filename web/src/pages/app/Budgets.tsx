@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { api, type Budget, type BudgetStatus, type Forecast } from "../../lib/api";
+import { api, type Budget, type BudgetAction, type BudgetStatus, type Forecast, type SlackWebhook } from "../../lib/api";
 import { formatCost } from "../../lib/format";
 import { CHART } from "../../lib/theme";
 import { useApi } from "../../lib/useApi";
@@ -14,13 +14,21 @@ const STATUS: Record<BudgetStatus, { label: string; badge: string; color: string
   over: { label: "Over budget", badge: "badge-bad", color: "var(--red)" },
 };
 
+const ACTIONS: Record<BudgetAction, string> = {
+  alert: "Only alert",
+  block: "Block calls",
+  downgrade: "Switch to a cheaper model",
+};
+
+const EMPTY_FORM = { name: "", project_id: "", environment: "", monthly_limit: "", alert_threshold_pct: "80", action: "alert", downgrade_model: "" };
+
 export function Budgets() {
   const scope = useScope();
   const forecast = useApi<Forecast>(scope.scoped("/api/spend/forecast", { timeframe: "" }));
   const data = forecast.data;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({ name: "", project_id: "", environment: "", monthly_limit: "", alert_threshold_pct: "80" });
+  const [form, setForm] = useState(EMPTY_FORM);
 
   const update = (field: keyof typeof form) => (event: { target: { value: string } }) =>
     setForm((prev) => ({ ...prev, [field]: event.target.value }));
@@ -42,12 +50,21 @@ export function Budgets() {
     event.preventDefault();
     run(async () => {
       await api("/api/budgets", { method: "POST", body: JSON.stringify(form) });
-      setForm({ name: "", project_id: "", environment: "", monthly_limit: "", alert_threshold_pct: "80" });
+      setForm(EMPTY_FORM);
     });
   };
 
   const remove = (budget: Budget) => {
     if (window.confirm(`Delete the "${budget.name}" budget?`)) run(() => api(`/api/budgets/${budget.id}`, { method: "DELETE" }));
+  };
+
+  const setAction = (budget: Budget, action: BudgetAction, downgrade_model = budget.downgrade_model ?? "") => {
+    if (action === "downgrade" && !downgrade_model) {
+      const model = window.prompt("Switch to which model once this budget is over its limit? For example gpt-4o-mini.");
+      if (!model?.trim()) return;
+      downgrade_model = model.trim();
+    }
+    run(() => api(`/api/budgets/${budget.id}`, { method: "PATCH", body: JSON.stringify({ action, downgrade_model }) }));
   };
 
   const daysLeft = data ? data.days_in_month - data.days_elapsed : 0;
@@ -100,6 +117,14 @@ export function Budgets() {
             </label>
             <label className="field">Monthly limit ($)<input className="input" required type="number" min="0.01" step="0.01" placeholder="500" value={form.monthly_limit} onChange={update("monthly_limit")} /></label>
             <label className="field">Warn at (%)<input className="input" type="number" min="1" max="100" value={form.alert_threshold_pct} onChange={update("alert_threshold_pct")} /></label>
+            <label className="field">Over the limit
+              <select className="select" value={form.action} onChange={update("action")}>
+                {Object.entries(ACTIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            {form.action === "downgrade" && (
+              <label className="field">Switch to<input className="input mono" required placeholder="gpt-4o-mini" value={form.downgrade_model} onChange={update("downgrade_model")} /></label>
+            )}
           </div>
           <button className="btn btn-primary" disabled={busy}>Create budget</button>
         </form>
@@ -108,7 +133,7 @@ export function Budgets() {
       <div className="card panel">
         <div className="panel-head">
           <h3>Your budgets</h3>
-          <span className="hint">Budgets warn, they don't block calls. Bands mark 50, 75 and 100% of the limit.</span>
+          <span className="hint">Bands mark 50, 75 and 100% of the limit. Blocking and switching models happen in the SDK, within about a minute.</span>
         </div>
         {data?.budgets.length ? (
           data.budgets.map((budget) => {
@@ -120,6 +145,18 @@ export function Budgets() {
                   <div className="faint" style={{ fontSize: 13 }}>
                     {budget.project_id ?? "All projects"} · {budget.environment ?? "all environments"}
                   </div>
+                  <select
+                    className="select select-sm"
+                    style={{ marginTop: 8 }}
+                    aria-label={`What happens when ${budget.name} is over its limit`}
+                    value={budget.action}
+                    disabled={busy}
+                    onChange={(event) => setAction(budget, event.target.value as BudgetAction, "")}
+                  >
+                    {Object.entries(ACTIONS).map(([value, label]) => (
+                      <option key={value} value={value}>{value === "downgrade" && budget.downgrade_model ? `Switch to ${budget.downgrade_model}` : label}</option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <BulletGraph budget={budget} color={status.color} />
@@ -136,6 +173,8 @@ export function Budgets() {
           !forecast.loading && <Empty title="No budgets yet">Create one to see when a project is on track to overspend.</Empty>
         )}
       </div>
+
+      <SlackAlerts />
     </>
   );
 }
@@ -153,6 +192,63 @@ function BulletGraph({ budget, color }: { budget: Budget; color: string }) {
       <span className="actual" style={{ width: at(budget.month_to_date), background: color }} />
       <span className="forecast" style={{ left: at(budget.projected), background: color }} title={`Projected ${formatCost(budget.projected)}`} />
       <span className="limit" style={{ left: at(budget.monthly_limit) }} title={`Limit ${formatCost(budget.monthly_limit)}`} />
+    </div>
+  );
+}
+
+// One Slack incoming webhook per account. Budgets post once at their warn % and once over the limit each month.
+function SlackAlerts() {
+  const webhook = useApi<SlackWebhook>("/api/alerts/slack");
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const run = async (action: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await action();
+      await webhook.reload();
+      setMessage({ ok: true, text: done });
+    } catch (err) {
+      setMessage({ ok: false, text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    run(async () => {
+      await api("/api/alerts/slack", { method: "PUT", body: JSON.stringify({ url }) });
+      setUrl("");
+    }, "Saved. Budget alerts will post to this channel.");
+  };
+
+  return (
+    <div className="card panel">
+      <div className="panel-head">
+        <h3>Slack alerts</h3>
+        <span className="hint">Each budget posts once when it reaches its warn % and once when it goes over, every month.</span>
+      </div>
+      {message && <div className={`alert ${message.ok ? "alert-info" : "alert-bad"}`} style={{ marginBottom: 12 }}>{message.text}</div>}
+      {webhook.data?.configured ? (
+        <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <span className="mono">{webhook.data.url_hint}</span>
+          <button className="btn btn-sm" disabled={busy} onClick={() => run(() => api("/api/alerts/slack/test", { method: "POST" }), "Test message sent. Check the channel.")}>Send test message</button>
+          <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => run(() => api("/api/alerts/slack", { method: "DELETE" }), "Removed. Budgets will no longer post to Slack.")}>Remove</button>
+        </div>
+      ) : (
+        !webhook.loading && (
+          <form onSubmit={save} style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+            <input className="input mono" style={{ flex: "1 1 320px" }} required placeholder="https://hooks.slack.com/services/..." value={url} onChange={(event) => setUrl(event.target.value)} />
+            <button className="btn btn-primary" disabled={busy}>Save webhook</button>
+            <p className="faint" style={{ fontSize: 13, width: "100%", margin: 0 }}>
+              In Slack, create an app with Incoming Webhooks turned on, add it to a channel and paste the webhook URL here. StackSense stores it encrypted.
+            </p>
+          </form>
+        )
+      )}
     </div>
   );
 }

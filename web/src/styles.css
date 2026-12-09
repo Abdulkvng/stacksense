@@ -115,6 +115,7 @@ code, pre, .mono { font-family: var(--mono); }
   font: inherit; font-size: 14px; color: var(--fg); min-width: 0;
   transition: box-shadow 0.15s ease;
 }
+.select-sm { height: 28px; font-size: 13px; width: auto; max-width: 100%; }
 .input::placeholder { color: var(--gray-700); }
 .input:hover, .select:hover { box-shadow: 0 0 0 1px var(--gray-600); }
 .input:focus, .select:focus { outline: none; box-shadow: 0 0 0 1px var(--fg), 0 0 0 4px rgba(0, 0, 0, 0.06); }

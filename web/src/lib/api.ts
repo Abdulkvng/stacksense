@@ -188,6 +188,13 @@ export interface SavingsReport {
 }
 
 export type BudgetStatus = "ok" | "warning" | "at_risk" | "over";
+export type BudgetAction = "alert" | "block" | "downgrade";
+
+export interface SlackWebhook {
+  configured: boolean;
+  url_hint?: string;
+  created_at?: string | null;
+}
 
 export interface Budget {
   id: number;
@@ -196,6 +203,9 @@ export interface Budget {
   environment: string | null;
   monthly_limit: number;
   alert_threshold_pct: number;
+  action: BudgetAction;
+  downgrade_model: string | null;
+  alerts_sent: ("warning" | "over")[];
   created_at: string | null;
   month_to_date: number;
   projected: number;

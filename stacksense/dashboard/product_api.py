@@ -82,8 +82,12 @@ def register_product_routes(
             return budget_events(apply_owner_scope(query), budget)
 
         forecast = _forecast(session_db, now, scope)
+        alerts_sent = session_db.query(BudgetAlert.level).filter(
+            BudgetAlert.budget_id == budget.id, BudgetAlert.month == now.strftime("%Y-%m")
+        )
         return {
             **budget.to_dict(),
+            "alerts_sent": sorted(level for (level,) in alerts_sent),
             "month_to_date": forecast["month_to_date"],
             "projected": forecast["projected"],
             "status": budget_status(
