@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { NavLink, Outlet, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
-import { BookOpen, ChartColumn, KeyRound, LayoutGrid, PiggyBank, Receipt, Rows3, Settings, Wallet, type LucideIcon } from "lucide-react";
+import { BookOpen, ChartColumn, KeyRound, LayoutGrid, PiggyBank, Receipt, Rows3, Settings, Users, Wallet, type LucideIcon } from "lucide-react";
 import { CommandMenu, type Command } from "../../components/CommandMenu";
 import { DitherMountain } from "../../components/DitherMountain";
 import { Logo } from "../../components/Logo";
@@ -28,6 +28,7 @@ const NAV: { label: string; items: [string, string, LucideIcon][] }[] = [
       ["/dashboard", "Overview", LayoutGrid],
       ["/dashboard/requests", "Requests", Rows3],
       ["/dashboard/insights", "Insights", ChartColumn],
+      ["/dashboard/customers", "Customers", Users],
     ],
   },
   {
@@ -55,6 +56,7 @@ const JUMP_KEYS: Record<string, string> = {
   "/dashboard": "o",
   "/dashboard/requests": "r",
   "/dashboard/insights": "i",
+  "/dashboard/customers": "c",
   "/dashboard/savings": "s",
   "/dashboard/budgets": "b",
   "/dashboard/billed": "l",

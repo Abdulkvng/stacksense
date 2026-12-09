@@ -112,6 +112,7 @@ def generate(prompt):
 with stacksense.tags(feature="search", customer="acme"):
     client.chat.completions.create(model="gpt-4o", messages=messages)`} />
         <p>The <strong>Spend by tag</strong> panel on the Insights page groups cost, calls and errors by any tag key. Tags follow the current context, so they work across <code>async</code> code too.</p>
+        <p>Tag calls with <code>customer=</code> and the <strong>Customers</strong> page shows month-to-date cost, projected month-end cost and cost per call for each customer. Enter a customer's monthly revenue to see their margin, and export the table as CSV for finance.</p>
 
         <h2 id="savings">Savings finder</h2>
         <p>The Savings page takes each model you used, prices the same input and output tokens on a cheaper model from the same provider (for example <code>gpt-4o</code> to <code>gpt-4o-mini</code>, or <code>claude-sonnet-4</code> to <code>claude-3-5-haiku</code>) and scales the difference to a 30-day month.</p>

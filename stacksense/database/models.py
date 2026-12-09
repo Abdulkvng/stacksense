@@ -336,3 +336,21 @@ class BilledCost(Base):
     amount = Column(Float, nullable=False)  # USD
 
     __table_args__ = (Index("idx_billed_user_day", "user_id", "day"),)
+
+
+class CustomerRevenue(Base):
+    """Monthly revenue a user entered for one tag value, so cost can be shown as margin."""
+
+    __tablename__ = "customer_revenue"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    tag_key = Column(String(120), nullable=False)
+    tag_value = Column(String(255), nullable=False)
+    monthly_revenue = Column(Float, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "tag_key", "tag_value", name="uq_revenue_user_tag"),
+    )

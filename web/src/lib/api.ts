@@ -244,3 +244,27 @@ export interface Reconciliation {
   daily: { day: string; billed: number; tracked: number }[];
   models: { provider: string; model: string; billed: number; tracked: number }[];
 }
+
+export interface CustomerCost {
+  value: string;
+  cost: number;
+  calls: number;
+  cost_per_call: number;
+  projected: number;
+  last_month: number;
+  share: number;
+  revenue: number | null;
+  margin: number | null;
+}
+
+export interface Attribution {
+  key: string;
+  keys: string[];
+  month: string;
+  days_elapsed: number;
+  days_in_month: number;
+  total: number;
+  tagged_share: number;
+  truncated: boolean;
+  customers: CustomerCost[];
+}

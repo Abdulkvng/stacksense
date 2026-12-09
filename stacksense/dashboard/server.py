@@ -30,6 +30,7 @@ from stacksense.analytics.anomaly import detect_anomalies
 from stacksense.database import get_db_manager
 from stacksense.database.models import Event, User, UserAPIKey
 from stacksense.dashboard.security import EncryptionError, encrypt_secret, mask_secret
+from stacksense.dashboard.attribution_api import register_attribution_routes
 from stacksense.dashboard.billing_api import register_billing_routes
 from stacksense.dashboard.ingest import register_ingest_routes
 from stacksense.dashboard.product_api import register_product_routes
@@ -1356,6 +1357,7 @@ def create_app(db_manager=None, debug=False, local_auth=None, hosted=None):
     )
     register_ingest_routes(app, db_manager, login_required, _current_user)
     register_billing_routes(app, db_manager, login_required, _current_user, _apply_owner_scope)
+    register_attribution_routes(app, db_manager, login_required, _current_user, _apply_event_scope)
     attach_web_frontend(
         app,
         auth_options=lambda: {
