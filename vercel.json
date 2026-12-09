@@ -1,3 +1,9 @@
 {
-  "buildCommand": "npm --prefix web ci && npm --prefix web run build"
+  "buildCommand": "npm --prefix web ci && npm --prefix web run build",
+  "crons": [
+    {
+      "path": "/api/cron/billing-sync",
+      "schedule": "0 7 * * *"
+    }
+  ]
 }

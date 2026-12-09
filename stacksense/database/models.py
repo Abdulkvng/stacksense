@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Dict, Any
 from sqlalchemy import (
     Column,
+    Date,
     Integer,
     String,
     Float,
@@ -281,3 +282,57 @@ class SpendBudget(Base):
             "alert_threshold_pct": self.alert_threshold_pct,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
+
+
+class ProviderConnection(Base):
+    """
+    A read credential for a provider's billing data, such as an OpenAI or Anthropic
+    Admin API key. StackSense only calls the provider's cost reports with it.
+    """
+
+    __tablename__ = "provider_connections"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    provider = Column(String(50), nullable=False)
+    label = Column(String(120), nullable=False)
+    encrypted_key = Column(Text, nullable=False)
+    key_hint = Column(String(24), nullable=False)
+    last_synced_at = Column(DateTime, nullable=True)
+    last_error = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert connection to dictionary; never includes the key itself."""
+        return {
+            "id": self.id,
+            "provider": self.provider,
+            "label": self.label,
+            "key_hint": self.key_hint,
+            "last_synced_at": self.last_synced_at.isoformat() if self.last_synced_at else None,
+            "last_error": self.last_error,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class BilledCost(Base):
+    """One day of billed cost for one model, as the provider's own cost report states it."""
+
+    __tablename__ = "billed_costs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    connection_id = Column(
+        Integer,
+        ForeignKey("provider_connections.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id = Column(Integer, nullable=False, index=True)
+    provider = Column(String(50), nullable=False)
+    day = Column(Date, nullable=False)
+    model = Column(String(255), nullable=False)  # "" when the provider names none
+    amount = Column(Float, nullable=False)  # USD
+
+    __table_args__ = (Index("idx_billed_user_day", "user_id", "day"),)
