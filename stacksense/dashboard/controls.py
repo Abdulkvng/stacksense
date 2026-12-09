@@ -14,7 +14,12 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from stacksense.analytics.forecast import month_start
-from stacksense.dashboard.security import EncryptionError, decrypt_secret, encrypt_secret, mask_secret
+from stacksense.dashboard.security import (
+    EncryptionError,
+    decrypt_secret,
+    encrypt_secret,
+    mask_secret,
+)
 from stacksense.database.models import BudgetAlert, Event, SlackWebhook, SpendBudget
 from stacksense.logger.logger import get_logger
 
@@ -89,9 +94,13 @@ def alert_text(budget, level: str, spent: float, now: datetime, link: Optional[s
         )
     lines = [head, f"Spent in {now.strftime('%B %Y')} so far: {_money(spent)}."]
     if level == "over" and budget.action == "block":
-        lines.append("SDK calls in this scope are now blocked until the month ends or the budget changes.")
+        lines.append(
+            "SDK calls in this scope are now blocked until the month ends or the budget changes."
+        )
     elif level == "over" and budget.action == "downgrade":
-        lines.append(f"SDK calls in this scope now use {budget.downgrade_model} where that provider offers it.")
+        lines.append(
+            f"SDK calls in this scope now use {budget.downgrade_model} where that provider offers it."
+        )
     if link:
         lines.append(f"<{link}|Open budgets>")
     return "\n".join(lines)
@@ -190,7 +199,14 @@ def register_alert_routes(app: Flask, db_manager, login_required, current_user):
     def save_slack_webhook():
         url = str((request.get_json(silent=True) or {}).get("url") or "").strip()
         if not valid_slack_webhook(url):
-            return jsonify({"error": "Paste a Slack incoming webhook URL (https://hooks.slack.com/services/...)"}), 400
+            return (
+                jsonify(
+                    {
+                        "error": "Paste a Slack incoming webhook URL (https://hooks.slack.com/services/...)"
+                    }
+                ),
+                400,
+            )
         try:
             encrypted = encrypt_secret(url)
         except EncryptionError as exc:
@@ -227,7 +243,9 @@ def register_alert_routes(app: Flask, db_manager, login_required, current_user):
             url = decrypt_secret(encrypted)
         except Exception:
             return jsonify({"error": "The saved webhook can't be read. Paste it again."}), 500
-        error = post_to_slack(url, "StackSense test message. Budget alerts will post to this channel.")
+        error = post_to_slack(
+            url, "StackSense test message. Budget alerts will post to this channel."
+        )
         if error:
             return jsonify({"error": error}), 502
         return jsonify({"sent": True})

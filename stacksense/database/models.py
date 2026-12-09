@@ -384,7 +384,6 @@ class CustomerRevenue(Base):
     )
 
 
-
 class BudgetAlert(Base):
     """A Slack alert already sent for a budget. One row per budget, month and level, so nothing repeats."""
 

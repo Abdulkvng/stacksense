@@ -160,7 +160,9 @@ class DatabaseManager:
                 if indexed:
                     # Same name create_all gives an index=True column.
                     conn.execute(
-                        text(f"CREATE INDEX IF NOT EXISTS ix_{table}_{column} ON {table} ({column})")
+                        text(
+                            f"CREATE INDEX IF NOT EXISTS ix_{table}_{column} ON {table} ({column})"
+                        )
                     )
 
     def drop_tables(self) -> None:
