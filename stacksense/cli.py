@@ -36,6 +36,23 @@ def main():
         help="Force local dashboard sign-in on or off",
     )
 
+    # stacksense gateway
+    gateway_parser = subparsers.add_parser(
+        "gateway", help="Run a local LLM gateway that tracks every call passing through it"
+    )
+    gateway_parser.add_argument("--host", default="127.0.0.1", help="Host to bind to")
+    gateway_parser.add_argument("--port", type=int, default=4000, help="Port to bind to")
+    gateway_parser.add_argument(
+        "--openai-upstream",
+        default="https://api.openai.com",
+        help="Where OpenAI-compatible requests go (any OpenAI-compatible API works)",
+    )
+    gateway_parser.add_argument(
+        "--no-usage-injection",
+        action="store_true",
+        help="Don't add stream_options.include_usage to streaming chat completions",
+    )
+
     # stacksense status
     status_parser = subparsers.add_parser("status", help="Show current metrics summary")
     status_parser.add_argument("--timeframe", default="24h", help="Timeframe to summarize")
@@ -82,6 +99,8 @@ def main():
 
     if args.command == "dashboard":
         _cmd_dashboard(args)
+    elif args.command == "gateway":
+        _cmd_gateway(args)
     elif args.command == "status":
         _cmd_status(args)
     elif args.command == "anomalies":
@@ -122,6 +141,34 @@ def _cmd_dashboard(args):
     except ImportError:
         print('Dashboard requires extra dependencies: pip install "stacksense[dashboard]"')
         sys.exit(1)
+
+
+def _cmd_gateway(args):
+    try:
+        import uvicorn
+
+        from stacksense.local_gateway import Gateway
+    except ImportError:
+        print('Gateway requires extra dependencies: pip install "stacksense[gateway]"')
+        sys.exit(1)
+    from stacksense import StackSense
+
+    environment = os.getenv("STACKSENSE_ENVIRONMENT") or os.getenv("STACKSENSE_ENV")
+    ss = StackSense(environment=environment or "production")
+    ss.tracker.keep_events = False
+    app = Gateway(
+        ss.tracker,
+        openai_base_url=args.openai_upstream,
+        inject_stream_usage=not args.no_usage_injection,
+    )
+    where = "the hosted dashboard" if ss.settings.api_key else "the local database"
+    print(f"StackSense gateway on http://{args.host}:{args.port}, recording calls to {where}")
+    print(f"  OpenAI base URL: http://{args.host}:{args.port}/v1")
+    try:
+        # The upstream's own Date and Server headers are passed through instead.
+        uvicorn.run(app, host=args.host, port=args.port, server_header=False, date_header=False)
+    finally:
+        ss.close()
 
 
 def _cmd_status(args):

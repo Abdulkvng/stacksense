@@ -271,7 +271,9 @@ class MetricsTracker:
                 debug=settings.debug,
             )
 
-        # Metrics storage
+        # Metrics storage. Long-running processes such as the gateway turn keep_events off so
+        # the in-memory list doesn't grow forever; the database and the sender still get events.
+        self.keep_events = True
         self._events: List[Dict[str, Any]] = []
         self._metrics = {
             "total_calls": 0,
@@ -339,7 +341,8 @@ class MetricsTracker:
                 "metadata": metadata or {},
             }
 
-            self._events.append(event)
+            if self.keep_events:
+                self._events.append(event)
             if self.sender:
                 self.sender.send(event)
 
@@ -383,7 +386,8 @@ class MetricsTracker:
                 "provider": provider,
                 "metadata": metadata,
             }
-            self._events.append(event)
+            if self.keep_events:
+                self._events.append(event)
             if self.sender:
                 self.sender.send(event)
 
