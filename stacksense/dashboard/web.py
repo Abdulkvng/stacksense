@@ -79,7 +79,7 @@ def attach_web_frontend(app: Flask, auth_options, dist_dir=None) -> bool:
 
     @app.errorhandler(404)
     def spa_fallback(error):
-        if request.method != "GET" or request.path.startswith(SERVER_PREFIXES):
+        if request.method not in ("GET", "HEAD") or request.path.startswith(SERVER_PREFIXES):
             return error
         # Files copied from web/public (favicon, product screenshots) are served as-is.
         relative = request.path.lstrip("/")
