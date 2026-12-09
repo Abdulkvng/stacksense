@@ -5,7 +5,7 @@ import { PROVIDERS } from "../../lib/providers";
 
 const SECTIONS = [
   { group: "Getting started", items: [["install", "Install"], ["quickstart", "Quickstart"], ["hosted", "Send to stacksense.xyz"], ["billed", "Connect provider bills"], ["dashboard", "Run the dashboard"]] },
-  { group: "Tracking", items: [["providers", "Providers"], ["multi", "Multiple providers"], ["decorator", "Decorator"], ["middleware", "Middleware"], ["tags", "Tags"]] },
+  { group: "Tracking", items: [["providers", "Providers"], ["multi", "Multiple providers"], ["decorator", "Decorator"], ["middleware", "Middleware"], ["tags", "Tags"], ["gateway", "Local gateway"]] },
   { group: "Cost control", items: [["savings", "Savings finder"], ["budgets", "Budgets and forecast"]] },
   { group: "Operations", items: [["alerts", "Alerts"], ["export", "Export"], ["cli", "CLI"], ["config", "Configuration"]] },
 ];
@@ -113,6 +113,16 @@ with stacksense.tags(feature="search", customer="acme"):
     client.chat.completions.create(model="gpt-4o", messages=messages)`} />
         <p>The <strong>Spend by tag</strong> panel on the Insights page groups cost, calls and errors by any tag key. Tags follow the current context, so they work across <code>async</code> code too.</p>
         <p>Tag calls with <code>customer=</code> and the <strong>Customers</strong> page shows month-to-date cost, projected month-end cost and cost per call for each customer. Enter a customer's monthly revenue to see their margin, and export the table as CSV for finance.</p>
+
+        <h2 id="gateway">Local gateway</h2>
+        <p>Track calls without changing code. The gateway is a small proxy on your machine: point the client's base URL at it and each call is priced and recorded, while the request and the streamed response pass through unchanged with your own API key.</p>
+        <CodeBlock plain code={`pip install "stacksense[gateway]"
+stacksense gateway --port 4000
+
+export OPENAI_BASE_URL=http://localhost:4000/v1
+export ANTHROPIC_BASE_URL=http://localhost:4000`} />
+        <p>It tracks chat completions, responses, embeddings and Anthropic messages, streaming included. Tag a request with an <code>X-StackSense-Tags: feature=search,customer=acme</code> header. With <code>STACKSENSE_API_KEY</code> set, calls go to your stacksense.xyz dashboard like any SDK call.</p>
+        <p>The gateway binds to <code>127.0.0.1</code> and has no auth of its own, so keep it off shared networks. In a local benchmark it added about 1 to 2.5 ms per call at the median.</p>
 
         <h2 id="savings">Savings finder</h2>
         <p>The Savings page takes each model you used, prices the same input and output tokens on a cheaper model from the same provider (for example <code>gpt-4o</code> to <code>gpt-4o-mini</code>, or <code>claude-sonnet-4</code> to <code>claude-3-5-haiku</code>) and scales the difference to a 30-day month.</p>

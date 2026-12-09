@@ -257,11 +257,34 @@ MIDDLEWARE = [
 
 <br>
 
+## Local Gateway
+
+Track calls without touching your code. The gateway is a small proxy on your machine: point your client's base URL at it and every call is priced and recorded, while requests and streams pass through unchanged with your own API key.
+
+```bash
+pip install "stacksense[gateway]"
+stacksense gateway --port 4000
+
+export OPENAI_BASE_URL=http://localhost:4000/v1
+export ANTHROPIC_BASE_URL=http://localhost:4000
+python your_app.py
+```
+
+- Tracks `/v1/chat/completions`, `/v1/responses`, `/v1/embeddings` and Anthropic `/v1/messages`, streaming included. Other paths are forwarded untracked.
+- Add `X-StackSense-Tags: feature=search,customer=acme` to a request to tag it.
+- Streaming chat completions get `stream_options.include_usage` so their tokens are counted; turn that off with `--no-usage-injection`.
+- `--openai-upstream` sends OpenAI-style traffic to any compatible API instead of api.openai.com.
+- It binds to 127.0.0.1 and has no auth of its own, so don't expose it on a shared network.
+- In a local benchmark it added about 1 to 2.5 ms per call at the median.
+
+<br>
+
 ## CLI
 
 ```bash
 stacksense status              # View current metrics
 stacksense dashboard           # Launch web dashboard (needs stacksense[dashboard])
+stacksense gateway             # Local tracking proxy (needs stacksense[gateway])
 stacksense export csv -o out.csv
 stacksense db init             # Initialize database
 ```
@@ -292,7 +315,7 @@ STACKSENSE_API_URL=https://...        # or to your own server's /v1
 
 `pip install stacksense` ships only the open-source SDK, dashboard, and database helpers.
 
-The AI gateway, routing, budget enforcement, governance, and other runtime control features live in a separate private add-on and are not included in the OSS wheel or source distribution.
+The local gateway and budget enforcement are part of the open-source package. Routing, governance and other team features live in a separate private add-on and are not included in the OSS wheel or source distribution.
 
 Local repo layout:
 
