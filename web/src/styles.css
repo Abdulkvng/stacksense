@@ -804,3 +804,15 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; margin-left: 3px
   .story-hero .lede, .story-hero .install-cmd { width: fit-content; padding: 8px 10px; margin-left: -10px; background: rgba(111, 168, 255, 0.9); }
   .story-hero .display { font-size: 42px; }
 }
+
+/* Landing dashboard tour: stacked screenshots with clickable sidebar links that advance every 5s. */
+.tour-hint { display: block; margin-bottom: 14px; color: var(--gray-700); }
+.tour-frame img { position: absolute; inset: 0; opacity: 0; transition: opacity 0.45s ease; }
+.tour-frame img:first-child { position: relative; }
+.tour-frame img.is-active { opacity: 1; }
+.tour-link { position: absolute; padding: 0; border: 0; border-radius: 3px; background: transparent; cursor: pointer; overflow: hidden; }
+.tour-link:hover { background: rgba(111, 168, 255, 0.14); }
+.tour-link:focus-visible { outline: 2px solid var(--ice); outline-offset: 1px; }
+.tour-progress { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--ice); transform-origin: left; animation: tour-progress 5s linear forwards; }
+@keyframes tour-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .tour-frame img { transition: none; } }

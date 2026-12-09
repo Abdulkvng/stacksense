@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { InstallCommand } from "../../components/CodeBlock";
+import { DashboardTour } from "../../components/DashboardTour";
 import { DitherMountain } from "../../components/DitherMountain";
 import { Reveal, useScrollVar } from "../../components/Motion";
 import { StoryScene } from "../../components/StoryScene";
@@ -87,9 +88,7 @@ export function Home() {
 
       <section className="band">
         <div className="container section">
-          <Reveal className="product-shot">
-            <img src="/shots/overview.png" alt="StackSense overview: spend this month, projected month-end, spend over time and suggested actions" loading="lazy" />
-          </Reveal>
+          <Reveal><DashboardTour /></Reveal>
         </div>
       </section>
 
