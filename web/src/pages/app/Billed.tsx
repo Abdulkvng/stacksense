@@ -19,6 +19,11 @@ const KEY_HELP: Record<string, { where: string; href: string; placeholder: strin
     href: "https://platform.claude.com/docs/en/manage-claude/admin-api-keys",
     placeholder: "sk-ant-admin01-…",
   },
+  openrouter: {
+    where: "OpenRouter → Settings → Management keys. A management key can't run models, but it can manage your other keys, so give it an expiry.",
+    href: "https://openrouter.ai/settings/management-keys",
+    placeholder: "Management key",
+  },
 };
 
 // A gap under this share of the bill is rounding and timing, not missing traffic.
@@ -69,7 +74,7 @@ export function Billed() {
 
   return (
     <>
-      <PageHeader title="Billed spend" subtitle="What OpenAI and Anthropic charged you, next to what StackSense tracked. Last 30 full days." />
+      <PageHeader title="Billed spend" subtitle="What your providers charged you, next to what StackSense tracked. Last 30 full days." />
       {(report.error || error) && <div className="alert alert-bad" style={{ marginBottom: 16 }}>{report.error || error}</div>}
 
       {connections.length > 0 && (
@@ -150,11 +155,12 @@ export function Billed() {
               <select className="select" value={form.provider} onChange={(e) => setForm({ ...form, provider: e.target.value })}>
                 <option value="openai">OpenAI</option>
                 <option value="anthropic">Anthropic</option>
+                <option value="openrouter">OpenRouter</option>
               </select>
             </label>
             <label className="field">Name<input className="input" placeholder={providerName(form.provider)} value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} /></label>
           </div>
-          <label className="field">Admin API key
+          <label className="field">{form.provider === "openrouter" ? "Management key" : "Admin API key"}
             <input className="input mono" required type="password" autoComplete="off" placeholder={help.placeholder} value={form.api_key} onChange={(e) => setForm({ ...form, api_key: e.target.value })} />
           </label>
           <p className="faint" style={{ margin: 0, fontSize: 13 }}>
@@ -170,9 +176,10 @@ export function Billed() {
             <li>Stores the key encrypted and only ever shows its last four characters.</li>
             <li>Checks the key when you connect, so a wrong key is never saved.</li>
             <li>Refreshes the last 31 days once a day, because providers revise recent days.</li>
+            <li>Never sees prompts or responses. Cost reports only hold totals per model and day.</li>
           </ul>
           <p className="faint" style={{ fontSize: 13, marginBottom: 0 }}>
-            Admin keys can do more than read reports at the provider. If that's a concern, create a dedicated key for StackSense and revoke it at the provider whenever you like.
+            Admin and management keys can do more than read reports at the provider. If that's a concern, create a dedicated key for StackSense and revoke it at the provider whenever you like.
           </p>
         </div>
       </div>
@@ -195,7 +202,7 @@ export function Billed() {
             </div>
           ))
         ) : (
-          !report.loading && <Empty title="No provider bills connected" icon={Receipt}>Connect OpenAI or Anthropic to see your real bill next to what StackSense tracked.</Empty>
+          !report.loading && <Empty title="No provider bills connected" icon={Receipt}>Connect OpenAI, Anthropic or OpenRouter to see your real bill next to what StackSense tracked.</Empty>
         )}
       </div>
     </>

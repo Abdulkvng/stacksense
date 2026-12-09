@@ -1,5 +1,5 @@
 """
-Clients for the cost reports OpenAI and Anthropic expose to organization admins.
+Clients for the cost reports OpenAI, Anthropic and OpenRouter expose to account admins.
 
 Each fetcher returns {(day, model): usd} for whole UTC days in [start, end). Only
 read-only report endpoints are called; the admin key is never used for anything else.
@@ -18,6 +18,7 @@ MAX_PAGES = 50
 
 OPENAI_COSTS_URL = "https://api.openai.com/v1/organization/costs"
 ANTHROPIC_COST_URL = "https://api.anthropic.com/v1/organizations/analytics/cost"
+OPENROUTER_ACTIVITY_URL = "https://openrouter.ai/api/v1/activity"
 ANTHROPIC_HEADERS = {
     "anthropic-version": "2026-10-21",
     "anthropic-beta": "analytics-usage-cost-2026-08-24",
@@ -39,7 +40,8 @@ def _get(url: str, headers: Dict[str, str], params) -> dict:
         raise BillingError("Could not reach the provider. Try again in a few minutes.") from exc
     if response.status_code in (401, 403):
         raise BillingError(
-            "The provider rejected this key. Cost reports need an organization Admin API key."
+            "The provider rejected this key. Cost reports need an admin or management key, "
+            "not a regular API key."
         )
     if response.status_code == 429:
         raise BillingError("The provider is rate limiting cost reports. Try again later.")
@@ -98,9 +100,27 @@ def fetch_anthropic_costs(api_key: str, start: date, end: date) -> DailyCosts:
     return dict(costs)
 
 
+def fetch_openrouter_costs(api_key: str, start: date, end: date) -> DailyCosts:
+    """
+    Daily cost per model from OpenRouter's activity report (GET /api/v1/activity).
+
+    The report always covers the last 30 completed UTC days. Only `usage` (credits
+    OpenRouter charged) counts; bring-your-own-key cost is billed by the model's own
+    provider and shows up on that provider's bill instead.
+    """
+    body = _get(OPENROUTER_ACTIVITY_URL, {"Authorization": f"Bearer {api_key}"}, {})
+    costs: DailyCosts = defaultdict(float)
+    for row in body.get("data", []):
+        day = date.fromisoformat(row["date"])
+        if start <= day < end:
+            costs[(day, row.get("model") or "")] += float(row.get("usage") or 0)
+    return dict(costs)
+
+
 PROVIDERS: Dict[str, Callable[[str, date, date], DailyCosts]] = {
     "openai": fetch_openai_costs,
     "anthropic": fetch_anthropic_costs,
+    "openrouter": fetch_openrouter_costs,
 }
 
 

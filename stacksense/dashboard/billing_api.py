@@ -18,6 +18,7 @@ from stacksense.dashboard.security import EncryptionError, encrypt_secret, mask_
 from stacksense.database.models import BilledCost, Event, ProviderConnection
 
 MAX_DAYS = 90
+PROVIDER_LABELS = {"openai": "OpenAI", "anthropic": "Anthropic", "openrouter": "OpenRouter"}
 # "gpt-4o-2024-08-06" and "claude-sonnet-4-20250514" are billed under dated names
 # while the SDK often records "gpt-4o"; matching ignores a trailing date.
 _DATE_SUFFIX = re.compile(r"-(\d{4}-\d{2}-\d{2}|\d{8})$")
@@ -70,11 +71,11 @@ def register_billing_routes(app: Flask, db_manager, login_required, current_user
         payload = request.get_json(silent=True) or {}
         provider = str(payload.get("provider") or "").strip().lower()
         secret = str(payload.get("api_key") or "").strip()
-        label = str(payload.get("label") or "").strip()[:120] or provider.capitalize()
+        label = str(payload.get("label") or "").strip()[:120] or PROVIDER_LABELS.get(provider, provider)
         if provider not in PROVIDERS:
-            return jsonify({"error": "Choose OpenAI or Anthropic."}), 400
+            return jsonify({"error": "Choose OpenAI, Anthropic or OpenRouter."}), 400
         if not secret:
-            return jsonify({"error": "Paste an Admin API key."}), 400
+            return jsonify({"error": "Paste the admin or management key."}), 400
         try:
             encrypted = encrypt_secret(secret)
         except EncryptionError as exc:

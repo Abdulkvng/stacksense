@@ -8,7 +8,12 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from stacksense.billing import connectors
-from stacksense.billing.connectors import BillingError, fetch_anthropic_costs, fetch_openai_costs
+from stacksense.billing.connectors import (
+    BillingError,
+    fetch_anthropic_costs,
+    fetch_openai_costs,
+    fetch_openrouter_costs,
+)
 from stacksense.dashboard.billing_api import model_key
 from stacksense.dashboard.server import create_app
 from stacksense.database.models import BilledCost, Event, User
@@ -91,10 +96,23 @@ def test_anthropic_costs_convert_cents_and_send_beta_header(monkeypatch):
     assert calls[0]["params"]["time_bucket_width"] == "1d"
 
 
+def test_openrouter_counts_credits_not_byok_and_keeps_the_window(monkeypatch):
+    row = lambda day, model, usage: {"date": day, "model": model, "usage": usage, "byok_usage_inference": 9.0}  # noqa: E731
+    calls = _stub_get(
+        monkeypatch,
+        [FakeResponse({"data": [row("2026-12-01", "openai/gpt-4.1", 0.25), row("2026-12-01", "openai/gpt-4.1", 0.5), row("2026-11-01", "openai/gpt-4.1", 3.0)]})],
+    )
+
+    costs = fetch_openrouter_costs("sk-or-mgmt", date(2026, 11, 20), date(2026, 12, 2))
+
+    assert costs == {(date(2026, 12, 1), "openai/gpt-4.1"): 0.75}
+    assert calls[0]["headers"]["Authorization"] == "Bearer sk-or-mgmt"
+
+
 @pytest.mark.parametrize("status", [401, 403])
 def test_rejected_key_explains_admin_key_is_needed(monkeypatch, status):
     _stub_get(monkeypatch, [FakeResponse(status=status)])
-    with pytest.raises(BillingError, match="Admin API key"):
+    with pytest.raises(BillingError, match="admin or management key"):
         fetch_openai_costs("sk-project", date(2026, 12, 1), date(2026, 12, 2))
 
 

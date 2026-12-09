@@ -4,7 +4,7 @@ import { CodeBlock } from "../../components/CodeBlock";
 import { PROVIDERS } from "../../lib/providers";
 
 const SECTIONS = [
-  { group: "Getting started", items: [["install", "Install"], ["quickstart", "Quickstart"], ["hosted", "Send to stacksense.xyz"], ["dashboard", "Run the dashboard"]] },
+  { group: "Getting started", items: [["install", "Install"], ["quickstart", "Quickstart"], ["hosted", "Send to stacksense.xyz"], ["billed", "Connect provider bills"], ["dashboard", "Run the dashboard"]] },
   { group: "Tracking", items: [["providers", "Providers"], ["multi", "Multiple providers"], ["decorator", "Decorator"], ["middleware", "Middleware"], ["tags", "Tags"]] },
   { group: "Cost control", items: [["savings", "Savings finder"], ["budgets", "Budgets and forecast"]] },
   { group: "Operations", items: [["alerts", "Alerts"], ["export", "Export"], ["cli", "CLI"], ["config", "Configuration"]] },
@@ -58,6 +58,15 @@ print(ss.get_metrics())
         <CodeBlock plain code={`export STACKSENSE_API_KEY=ss_live_...`} />
         <p>The quickstart code stays the same. With a key set, the SDK sends each call to your account in the background, in batches, and retries when the network is down. Your app never waits on it. Prompts and responses are never sent: only the provider, model, token counts, cost, latency, whether the call failed (with its error message) and any tags you set.</p>
         <p>With a key and no <code>STACKSENSE_DB_URL</code>, nothing is written locally. Set both to keep a local copy too.</p>
+
+        <h2 id="billed">Connect provider bills</h2>
+        <p>The SDK only sees calls made through it. To see your whole bill, open <b>Billed spend</b> in the dashboard and connect a provider with a read key. StackSense pulls the provider's daily cost report once a day and shows it next to what your apps sent, so a service without the SDK, or a key used in a notebook, shows up as <b>not tracked</b>.</p>
+        <ul>
+          <li><b>OpenAI:</b> an Admin API key, from Settings → Organization → Admin keys. Only organization owners can create one.</li>
+          <li><b>Anthropic:</b> an Admin API key (<code>sk-ant-admin01-…</code>) from the Claude Console. Only organization admins can create one.</li>
+          <li><b>OpenRouter:</b> a management key, from Settings → Management keys.</li>
+        </ul>
+        <p>StackSense checks the key when you connect and only calls the cost report endpoint with it. Cost reports hold totals per model and day, never prompts. Providers publish a day's cost hours late, so the last full day is the newest one shown.</p>
 
         <h2 id="dashboard">Run the dashboard</h2>
         <p>The dashboard reads the same database the SDK writes to. Run it from the project that makes the calls:</p>
