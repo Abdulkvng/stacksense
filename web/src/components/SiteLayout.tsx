@@ -24,7 +24,7 @@ export function SiteLayout() {
         <div className="container">
           <div style={{ display: "grid", gap: 12 }}>
             <Logo />
-            <p className="faint">Open source LLM cost monitoring. MIT licensed.</p>
+            <p className="faint">Open source LLM cost monitoring. MIT licensed. Built by <a href="https://kvng.dev/">Abdulrahman Sadiq</a>.</p>
           </div>
           <nav>
             <Link to="/docs">Docs</Link>
