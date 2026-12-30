@@ -341,5 +341,5 @@ PRs welcome. Please open an issue first for large changes.
 <br>
 
 <p align="center">
-  <sub>MIT License &copy; 2025 StackSense Contributors</sub>
+  <sub>MIT License &copy; 2025 StackSense Contributors &middot; Built by <a href="https://kvng.dev/">Abdulrahman Sadiq</a></sub>
 </p>
